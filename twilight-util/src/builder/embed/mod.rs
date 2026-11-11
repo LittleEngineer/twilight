@@ -66,6 +66,7 @@ impl EmbedBuilder {
             color: None,
             description: None,
             fields: Vec::new(),
+            flags: None,
             footer: None,
             image: None,
             kind: "rich".to_owned(),
@@ -79,7 +80,6 @@ impl EmbedBuilder {
     }
 
     /// Build this into an embed.
-    #[allow(clippy::missing_const_for_fn)]
     #[must_use = "should be used as part of something like a message"]
     pub fn build(self) -> Embed {
         self.0
@@ -237,13 +237,16 @@ impl EmbedBuilder {
     ///     .build();
     /// # Ok(()) }
     /// ```
-    #[allow(clippy::missing_const_for_fn)]
     pub fn image(mut self, image_source: ImageSource) -> Self {
         self.0.image = Some(EmbedImage {
             height: None,
             proxy_url: None,
             url: image_source.0,
             width: None,
+            content_type: None,
+            placeholder: None,
+            placeholder_version: None,
+            flags: None,
         });
 
         self
@@ -267,7 +270,6 @@ impl EmbedBuilder {
     ///     .build();
     /// # Ok(()) }
     /// ```
-    #[allow(clippy::missing_const_for_fn)]
     pub fn thumbnail(mut self, image_source: ImageSource) -> Self {
         self.0.thumbnail = Some(EmbedThumbnail {
             height: None,
@@ -405,6 +407,7 @@ mod tests {
                 value: "title".to_string(),
             }]
             .to_vec(),
+            flags: None,
             footer: Some(EmbedFooter {
                 icon_url: Some(
                     "https://raw.githubusercontent.com/twilight-rs/twilight/main/logo.png"

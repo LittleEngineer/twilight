@@ -39,6 +39,18 @@ pub enum Route<'a> {
         /// ID of the member.
         user_id: u64,
     },
+    /// Route information to ban users from a guild in bulk.
+    BulkGuildBan {
+        guild_id: u64,
+    },
+    /// Mark a given One-Time Purchase consumable SKU for a given entitlement
+    /// for the user as consumed.
+    ConsumeEntitlement {
+        /// ID of the application.
+        application_id: u64,
+        /// ID of the entitlement.
+        entitlement_id: u64,
+    },
     /// Route information to create an auto moderation rule.
     CreateAutoModerationRule {
         /// ID of the guild.
@@ -473,6 +485,24 @@ pub enum Route<'a> {
         /// The ID of the channel.
         channel_id: u64,
     },
+    /// Route information to get a member's permissions within a channel.
+    GetChannelMemberPermissions {
+        /// ID of the channel.
+        channel_id: u64,
+        /// Whether to apply implicit permission masking.
+        implicit: Option<bool>,
+        /// ID of the user.
+        user_id: u64,
+    },
+    /// Route information to get a role's permissions within a channel.
+    GetChannelRolePermissions {
+        /// ID of the channel.
+        channel_id: u64,
+        /// Whether to apply implicit permission masking.
+        implicit: Option<bool>,
+        /// ID of the role.
+        role_id: u64,
+    },
     /// Route information to get a channel's webhooks.
     GetChannelWebhooks {
         /// The ID of the channel.
@@ -527,6 +557,8 @@ pub enum Route<'a> {
         application_id: u64,
         /// Retrieve entitlements before this time.
         before: Option<u64>,
+        /// Whether to exclude deleted entitlements.
+        exclude_deleted: Option<bool>,
         /// Whether to exclude ended entitlements.
         exclude_ended: Option<bool>,
         /// Guild ID to look up entitlements for.
@@ -537,6 +569,12 @@ pub enum Route<'a> {
         sku_ids: &'a [Id<SkuMarker>],
         /// User ID to look up entitlements for.
         user_id: Option<u64>,
+    },
+    GetEntitlement {
+        /// ID of the application.
+        application_id: u64,
+        /// ID of the entitlement.
+        entitlement_id: u64,
     },
     /// Route to get a followup message for an interaction.
     GetFollowupMessage {
@@ -615,6 +653,13 @@ pub enum Route<'a> {
         /// The ID of the guild.
         guild_id: u64,
     },
+    /// Route information to get a guild member's permissions.
+    GetGuildMemberPermissions {
+        /// ID of the guild.
+        guild_id: u64,
+        /// ID of the user.
+        user_id: u64,
+    },
     /// Route information to get a guild's members.
     GetGuildMembers {
         /// The minimum ID of members to get.
@@ -651,6 +696,13 @@ pub enum Route<'a> {
     /// Route information to get guild's roles' member counts.
     GetGuildRoleMemberCounts {
         guild_id: u64,
+    },
+    /// Route information to get a guild role's permissions.
+    GetGuildRolePermissions {
+        /// ID of the guild.
+        guild_id: u64,
+        /// ID of the role.
+        role_id: u64,
     },
     /// Route information to get guild's roles.
     GetGuildRoles {
@@ -731,6 +783,9 @@ pub enum Route<'a> {
         guild_id: u64,
     },
     /// Route information to get a paginated list of guilds.
+    ///
+    /// If the application uses Large Bot Sharding then the `shard` field is
+    /// required.
     GetGuilds {
         /// The minimum ID of guilds to get.
         after: Option<u64>,
@@ -738,6 +793,12 @@ pub enum Route<'a> {
         before: Option<u64>,
         /// The maximum number of guilds to get.
         limit: Option<u16>,
+        /// Set the shard to return guilds for. Mandatory for applications using
+        /// Large Bot Sharding.
+        ///
+        /// This is a value of 0 to `max_concurrency` - 1. By default this
+        /// parameter is absent.
+        shard: Option<u64>,
     },
     /// Route information to get an original interaction response message.
     GetInteractionOriginal {
@@ -855,10 +916,33 @@ pub enum Route<'a> {
         /// The ID of the application.
         application_id: u64,
     },
+    GetSKUSubscriptions {
+        /// List subscriptions after this ID.
+        after: Option<u64>,
+        /// List subscriptions before this ID.
+        before: Option<u64>,
+        /// Number of results to return.
+        limit: Option<u64>,
+        /// ID of the SKU.
+        sku_id: u64,
+        /// User ID for which to return subscriptions. Required except for OAuth queries.
+        user_id: Option<u64>,
+    },
+    GetSKUSubscription {
+        /// ID of the SKU.
+        sku_id: u64,
+        /// ID of the subscription.
+        subscription_id: u64,
+    },
     /// Route information to get a stage instance.
     GetStageInstance {
         /// ID of the stage channel.
         channel_id: u64,
+    },
+    /// Route information to get a sticker pack.
+    GetStickerPack {
+        /// ID of the sticker pack.
+        sticker_pack_id: u64,
     },
     /// Route information to get a sticker.
     GetSticker {
@@ -1281,6 +1365,8 @@ impl Route<'_> {
             | Self::GetGatewayBot
             | Self::GetChannel { .. }
             | Self::GetChannelInvites { .. }
+            | Self::GetChannelMemberPermissions { .. }
+            | Self::GetChannelRolePermissions { .. }
             | Self::GetChannelWebhooks { .. }
             | Self::GetChannels { .. }
             | Self::GetCommandPermissions { .. }
@@ -1292,6 +1378,7 @@ impl Route<'_> {
             | Self::GetEmoji { .. }
             | Self::GetEmojis { .. }
             | Self::GetEntitlements { .. }
+            | Self::GetEntitlement { .. }
             | Self::GetGateway
             | Self::GetFollowupMessage { .. }
             | Self::GetGlobalCommand { .. }
@@ -1303,10 +1390,12 @@ impl Route<'_> {
             | Self::GetGuildCommands { .. }
             | Self::GetGuildIntegrations { .. }
             | Self::GetGuildInvites { .. }
+            | Self::GetGuildMemberPermissions { .. }
             | Self::GetGuildMembers { .. }
             | Self::GetGuildOnboarding { .. }
             | Self::GetGuildPreview { .. }
             | Self::GetGuildPruneCount { .. }
+            | Self::GetGuildRolePermissions { .. }
             | Self::GetGuildRoles { .. }
             | Self::GetGuildRoleMemberCounts { .. }
             | Self::GetGuildScheduledEvent { .. }
@@ -1335,7 +1424,10 @@ impl Route<'_> {
             | Self::GetReactionUsers { .. }
             | Self::GetRole { .. }
             | Self::GetSKUs { .. }
+            | Self::GetSKUSubscriptions { .. }
+            | Self::GetSKUSubscription { .. }
             | Self::GetStageInstance { .. }
+            | Self::GetStickerPack { .. }
             | Self::GetSticker { .. }
             | Self::GetTemplate { .. }
             | Self::GetTemplates { .. }
@@ -1380,6 +1472,8 @@ impl Route<'_> {
             | Self::UpdateWebhook { .. } => Method::Patch,
             Self::CreateChannel { .. }
             | Self::AddApplicationEmoji { .. }
+            | Self::BulkGuildBan { .. }
+            | Self::ConsumeEntitlement { .. }
             | Self::CreateGlobalCommand { .. }
             | Self::CreateGuildCommand { .. }
             | Self::CreateEmoji { .. }
@@ -1514,6 +1608,23 @@ impl Display for Route<'_> {
                 f.write_str("/thread-members/")?;
 
                 Display::fmt(user_id, f)
+            }
+            Route::BulkGuildBan { guild_id } => {
+                f.write_str("guilds/")?;
+                Display::fmt(guild_id, f)?;
+
+                f.write_str("/bulk-ban")
+            }
+            Route::ConsumeEntitlement {
+                application_id,
+                entitlement_id,
+            } => {
+                f.write_str("applications/")?;
+                Display::fmt(application_id, f)?;
+                f.write_str("/entitlements/")?;
+                Display::fmt(entitlement_id, f)?;
+
+                f.write_str("/consume")
             }
             Route::CreateAutoModerationRule { guild_id, .. }
             | Route::GetGuildAutoModerationRules { guild_id, .. } => {
@@ -1726,6 +1837,13 @@ impl Display for Route<'_> {
 
                 f.write_str("/roles/member-counts")
             }
+            Route::GetGuildRolePermissions { guild_id, role_id } => {
+                f.write_str("guilds/")?;
+                Display::fmt(guild_id, f)?;
+                f.write_str("/permissions/role/")?;
+
+                Display::fmt(role_id, f)
+            }
             Route::CreateStageInstance { .. } => f.write_str("stage-instances"),
             Route::CreateTemplate { guild_id } | Route::GetTemplates { guild_id } => {
                 f.write_str("guilds/")?;
@@ -1789,6 +1907,34 @@ impl Display for Route<'_> {
 
                 Display::fmt(channel_id, f)
             }
+            Route::GetChannelMemberPermissions {
+                channel_id,
+                implicit,
+                user_id,
+            } => {
+                f.write_str("channels/")?;
+                Display::fmt(channel_id, f)?;
+                f.write_str("/permissions/member/")?;
+                Display::fmt(user_id, f)?;
+
+                let mut query_formatter = QueryStringFormatter::new(f);
+
+                query_formatter.write_opt_param("implicit", implicit.as_ref())
+            }
+            Route::GetChannelRolePermissions {
+                channel_id,
+                implicit,
+                role_id,
+            } => {
+                f.write_str("channels/")?;
+                Display::fmt(channel_id, f)?;
+                f.write_str("/permissions/role/")?;
+                Display::fmt(role_id, f)?;
+
+                let mut query_formatter = QueryStringFormatter::new(f);
+
+                query_formatter.write_opt_param("implicit", implicit.as_ref())
+            }
             Route::DeleteEmoji { emoji_id, guild_id }
             | Route::GetEmoji { emoji_id, guild_id }
             | Route::UpdateEmoji { emoji_id, guild_id } => {
@@ -1802,6 +1948,7 @@ impl Display for Route<'_> {
                 after,
                 application_id,
                 before,
+                exclude_deleted,
                 exclude_ended,
                 guild_id,
                 limit,
@@ -1822,6 +1969,11 @@ impl Display for Route<'_> {
                 if let Some(before) = before {
                     f.write_str("&before=")?;
                     Display::fmt(before, f)?;
+                }
+
+                if let Some(exclude_deleted) = exclude_deleted {
+                    f.write_str("&exclude_deleted=")?;
+                    Display::fmt(exclude_deleted, f)?;
                 }
 
                 if let Some(exclude_ended) = exclude_ended {
@@ -1859,6 +2011,20 @@ impl Display for Route<'_> {
                 }
 
                 Ok(())
+            }
+            Route::GetEntitlement {
+                application_id,
+                entitlement_id,
+            }
+            | Route::DeleteTestEntitlement {
+                application_id,
+                entitlement_id,
+            } => {
+                f.write_str("applications/")?;
+                Display::fmt(application_id, f)?;
+                f.write_str("/entitlements/")?;
+
+                Display::fmt(entitlement_id, f)
             }
             Route::DeleteGlobalCommand {
                 application_id,
@@ -2133,16 +2299,6 @@ impl Display for Route<'_> {
                 query_formatter.write_opt_param("wait", wait.as_ref())?;
                 query_formatter.write_opt_param("with_components", with_components.as_ref())
             }
-            Route::DeleteTestEntitlement {
-                application_id,
-                entitlement_id,
-            } => {
-                f.write_str("applications/")?;
-                Display::fmt(application_id, f)?;
-                f.write_str("/entitlements/")?;
-
-                Display::fmt(entitlement_id, f)
-            }
             Route::FollowNewsChannel { channel_id } => {
                 f.write_str("channels/")?;
                 Display::fmt(channel_id, f)?;
@@ -2281,6 +2437,13 @@ impl Display for Route<'_> {
                 Display::fmt(guild_id, f)?;
 
                 f.write_str("/invites")
+            }
+            Route::GetGuildMemberPermissions { guild_id, user_id } => {
+                f.write_str("guilds/")?;
+                Display::fmt(guild_id, f)?;
+                f.write_str("/permissions/member/")?;
+
+                Display::fmt(user_id, f)
             }
             Route::GetGuildMembers {
                 after,
@@ -2450,6 +2613,7 @@ impl Display for Route<'_> {
                 after,
                 before,
                 limit,
+                shard,
             } => {
                 f.write_str("users/@me/guilds")?;
 
@@ -2457,7 +2621,8 @@ impl Display for Route<'_> {
 
                 query_formatter.write_opt_param("after", after.as_ref())?;
                 query_formatter.write_opt_param("before", before.as_ref())?;
-                query_formatter.write_opt_param("limit", limit.as_ref())
+                query_formatter.write_opt_param("limit", limit.as_ref())?;
+                query_formatter.write_opt_param("shard", shard.as_ref())
             }
             Route::GetInvite { code, with_counts } => {
                 f.write_str("invites/")?;
@@ -2587,6 +2752,11 @@ impl Display for Route<'_> {
                 query_formatter.write_opt_param("after", after.as_ref())?;
                 query_formatter.write_opt_param("limit", limit.as_ref())?;
                 query_formatter.write_opt_param("type", kind.as_ref())
+            }
+            Route::GetStickerPack { sticker_pack_id } => {
+                f.write_str("sticker-packs/")?;
+
+                Display::fmt(sticker_pack_id, f)
             }
             Route::GetSticker { sticker_id } => {
                 f.write_str("stickers/")?;
@@ -2738,6 +2908,34 @@ impl Display for Route<'_> {
 
                 f.write_str("/skus")
             }
+            Route::GetSKUSubscriptions {
+                after,
+                before,
+                limit,
+                sku_id,
+                user_id,
+            } => {
+                f.write_str("skus/")?;
+                Display::fmt(sku_id, f)?;
+                f.write_str("/subscriptions")?;
+
+                let mut writer = QueryStringFormatter::new(f);
+                writer.write_opt_param("after", after.as_ref())?;
+                writer.write_opt_param("before", before.as_ref())?;
+                writer.write_opt_param("limit", limit.as_ref())?;
+
+                writer.write_opt_param("user_id", user_id.as_ref())
+            }
+            Route::GetSKUSubscription {
+                sku_id,
+                subscription_id,
+            } => {
+                f.write_str("skus/")?;
+                Display::fmt(sku_id, f)?;
+                f.write_str("/subscriptions/")?;
+
+                Display::fmt(subscription_id, f)
+            }
         }
     }
 }
@@ -2803,6 +3001,10 @@ mod tests {
     const USER_ID: u64 = 11;
     const SCHEDULED_EVENT_ID: u64 = 12;
     const AUTO_MODERATION_RULE_ID: u64 = 13;
+    const STICKER_PACK_ID: u64 = 14;
+    const SKU_ID: u64 = 15;
+    const SUBSCRIPTION_ID: u64 = 16;
+    const ENTITLEMENT_ID: u64 = 17;
 
     const fn emoji() -> RequestReactionType<'static> {
         RequestReactionType::Custom {
@@ -3811,6 +4013,7 @@ mod tests {
             after: Some(32),
             application_id: 1,
             before: Some(2),
+            exclude_deleted: Some(true),
             exclude_ended: Some(true),
             guild_id: Some(42),
             limit: Some(99),
@@ -3820,8 +4023,21 @@ mod tests {
 
         assert_eq!(
             route.to_string(),
-            "applications/1/entitlements?after=32&before=2&exclude_ended=true&guild_id=42&limit=99&sku_ids=7&user_id=11"
+            "applications/1/entitlements?after=32&before=2&exclude_deleted=true&exclude_ended=true&guild_id=42&limit=99&sku_ids=7&user_id=11"
         );
+    }
+
+    #[test]
+    fn get_entitlement() {
+        let route = Route::GetEntitlement {
+            application_id: APPLICATION_ID,
+            entitlement_id: ENTITLEMENT_ID,
+        };
+        assert_eq!(
+            route.to_string(),
+            format!("applications/{APPLICATION_ID}/entitlements/{ENTITLEMENT_ID}")
+        );
+        assert_eq!(Method::Get, route.method());
     }
 
     #[test]
@@ -4037,6 +4253,18 @@ mod tests {
         assert_eq!(
             route.to_string(),
             format!("channels/{CHANNEL_ID}/messages/pins")
+        );
+    }
+
+    #[test]
+    fn get_sticker_pack() {
+        let route = Route::GetStickerPack {
+            sticker_pack_id: STICKER_PACK_ID,
+        };
+        assert_eq!(Method::Get, route.method());
+        assert_eq!(
+            route.to_string(),
+            format!("sticker-packs/{STICKER_PACK_ID}")
         );
     }
 
@@ -4577,7 +4805,102 @@ mod tests {
 
     #[test]
     fn get_skus() {
-        let route = Route::GetSKUs { application_id: 1 };
-        assert_eq!(route.to_string(), format!("applications/1/skus"));
+        let route = Route::GetSKUs {
+            application_id: APPLICATION_ID,
+        };
+        assert_eq!(
+            route.to_string(),
+            format!("applications/{APPLICATION_ID}/skus")
+        );
+    }
+
+    #[test]
+    fn consume_entitlement() {
+        let route = Route::ConsumeEntitlement {
+            application_id: APPLICATION_ID,
+            entitlement_id: ENTITLEMENT_ID,
+        };
+        assert_eq!(
+            route.to_string(),
+            format!("applications/{APPLICATION_ID}/entitlements/{ENTITLEMENT_ID}/consume")
+        );
+        assert_eq!(Method::Post, route.method());
+    }
+
+    #[test]
+    fn get_sku_subscriptions() {
+        let route = Route::GetSKUSubscriptions {
+            after: Some(18),
+            before: Some(20),
+            limit: Some(100),
+            sku_id: SKU_ID,
+            user_id: Some(USER_ID),
+        };
+        assert_eq!(
+            route.to_string(),
+            format!("skus/{SKU_ID}/subscriptions?after=18&before=20&limit=100&user_id={USER_ID}")
+        );
+    }
+
+    #[test]
+    fn get_sku_subscription() {
+        let route = Route::GetSKUSubscription {
+            sku_id: SKU_ID,
+            subscription_id: SUBSCRIPTION_ID,
+        };
+        assert_eq!(
+            route.to_string(),
+            format!("skus/{SKU_ID}/subscriptions/{SUBSCRIPTION_ID}")
+        );
+    }
+
+    #[test]
+    fn get_channel_member_permissions() {
+        let route = Route::GetChannelMemberPermissions {
+            channel_id: CHANNEL_ID,
+            implicit: Some(true),
+            user_id: USER_ID,
+        };
+        assert_eq!(
+            route.to_string(),
+            format!("channels/{CHANNEL_ID}/permissions/member/{USER_ID}?implicit=true")
+        );
+    }
+
+    #[test]
+    fn get_channel_role_permissions() {
+        let route = Route::GetChannelRolePermissions {
+            channel_id: CHANNEL_ID,
+            implicit: Some(false),
+            role_id: ROLE_ID,
+        };
+        assert_eq!(
+            route.to_string(),
+            format!("channels/{CHANNEL_ID}/permissions/role/{ROLE_ID}?implicit=false")
+        );
+    }
+
+    #[test]
+    fn get_guild_member_permissions() {
+        let route = Route::GetGuildMemberPermissions {
+            guild_id: GUILD_ID,
+            user_id: USER_ID,
+        };
+        assert_eq!(
+            route.to_string(),
+            format!("guilds/{GUILD_ID}/permissions/member/{USER_ID}")
+        );
+    }
+
+    #[test]
+    fn get_guild_role_permissions() {
+        let route = Route::GetGuildRolePermissions {
+            guild_id: GUILD_ID,
+            role_id: ROLE_ID,
+        };
+        assert_eq!(
+            route.to_string(),
+            format!("guilds/{GUILD_ID}/permissions/role/{ROLE_ID}")
+        );
     }
 }

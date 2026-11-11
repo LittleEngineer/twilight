@@ -89,7 +89,6 @@ impl CommandBuilder {
     }
 
     /// Consume the builder, returning a [`Command`].
-    #[allow(clippy::missing_const_for_fn)]
     #[must_use = "must be built into a command"]
     pub fn build(self) -> Command {
         self.0
@@ -240,12 +239,12 @@ impl AttachmentBuilder {
             name: name.into(),
             name_localizations: None,
             options: None,
+            file_types: None,
             required: None,
         })
     }
 
     /// Consume the builder, returning the built command option.
-    #[allow(clippy::missing_const_for_fn)]
     #[must_use = "should be used in a command builder"]
     pub fn build(self) -> CommandOption {
         self.0
@@ -281,6 +280,17 @@ impl AttachmentBuilder {
                 .map(|(a, b)| (a.into(), b.into()))
                 .collect(),
         );
+
+        self
+    }
+
+    /// Set the file types to filter for.
+    ///
+    /// Can be `image`, `video`, `audio`, or any dot-prefixed extension such as `.pdf`.
+    ///
+    /// Defaults to [`None`].
+    pub fn file_types(mut self, file_types: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.0.file_types = Some(file_types.into_iter().map(Into::into).collect());
 
         self
     }
@@ -324,12 +334,12 @@ impl BooleanBuilder {
             name: name.into(),
             name_localizations: None,
             options: None,
+            file_types: None,
             required: None,
         })
     }
 
     /// Consume the builder, returning the built command option.
-    #[allow(clippy::missing_const_for_fn)]
     #[must_use = "should be used in a command builder"]
     pub fn build(self) -> CommandOption {
         self.0
@@ -408,12 +418,12 @@ impl ChannelBuilder {
             name: name.into(),
             name_localizations: None,
             options: None,
+            file_types: None,
             required: None,
         })
     }
 
     /// Consume the builder, returning the built command option.
-    #[allow(clippy::missing_const_for_fn)]
     #[must_use = "should be used in a command builder"]
     pub fn build(self) -> CommandOption {
         self.0
@@ -500,12 +510,12 @@ impl IntegerBuilder {
             name: name.into(),
             name_localizations: None,
             options: None,
+            file_types: None,
             required: None,
         })
     }
 
     /// Consume the builder, returning the built command option.
-    #[allow(clippy::missing_const_for_fn)]
     #[must_use = "should be used in a command builder"]
     pub fn build(self) -> CommandOption {
         self.0
@@ -669,12 +679,12 @@ impl MentionableBuilder {
             name: name.into(),
             name_localizations: None,
             options: None,
+            file_types: None,
             required: None,
         })
     }
 
     /// Consume the builder, returning the built command option.
-    #[allow(clippy::missing_const_for_fn)]
     #[must_use = "should be used in a command builder"]
     pub fn build(self) -> CommandOption {
         self.0
@@ -753,12 +763,12 @@ impl NumberBuilder {
             name: name.into(),
             name_localizations: None,
             options: None,
+            file_types: None,
             required: None,
         })
     }
 
     /// Consume the builder, returning the built command option.
-    #[allow(clippy::missing_const_for_fn)]
     #[must_use = "should be used in a command builder"]
     pub fn build(self) -> CommandOption {
         self.0
@@ -922,12 +932,12 @@ impl RoleBuilder {
             name: name.into(),
             name_localizations: None,
             options: None,
+            file_types: None,
             required: None,
         })
     }
 
     /// Consume the builder, returning the built command option.
-    #[allow(clippy::missing_const_for_fn)]
     #[must_use = "should be used in a command builder"]
     pub fn build(self) -> CommandOption {
         self.0
@@ -1006,12 +1016,12 @@ impl StringBuilder {
             name: name.into(),
             name_localizations: None,
             options: None,
+            file_types: None,
             required: None,
         })
     }
 
     /// Consume the builder, returning the built command option.
-    #[allow(clippy::missing_const_for_fn)]
     #[must_use = "should be used in a command builder"]
     pub fn build(self) -> CommandOption {
         self.0
@@ -1178,12 +1188,12 @@ impl SubCommandBuilder {
             name: name.into(),
             name_localizations: None,
             options: Some(Vec::new()),
+            file_types: None,
             required: None,
         })
     }
 
     /// Consume the builder, returning the built command option.
-    #[allow(clippy::missing_const_for_fn)]
     #[must_use = "should be used in a command builder"]
     pub fn build(self) -> CommandOption {
         self.0
@@ -1270,12 +1280,12 @@ impl SubCommandGroupBuilder {
             name: name.into(),
             name_localizations: None,
             options: Some(Vec::new()),
+            file_types: None,
             required: None,
         })
     }
 
     /// Consume the builder, returning the built command option.
-    #[allow(clippy::missing_const_for_fn)]
     #[must_use = "should be used in a command builder"]
     pub fn build(self) -> CommandOption {
         self.0
@@ -1354,12 +1364,12 @@ impl UserBuilder {
             name: name.into(),
             name_localizations: None,
             options: None,
+            file_types: None,
             required: None,
         })
     }
 
     /// Consume the builder, returning the built command option.
-    #[allow(clippy::missing_const_for_fn)]
     #[must_use = "should be used in a command builder"]
     pub fn build(self) -> CommandOption {
         self.0
@@ -1540,6 +1550,7 @@ mod tests {
                                     name: "user".to_owned(),
                                     name_localizations: None,
                                     options: None,
+                                    file_types: None,
                                     required: Some(true),
                                 },
                                 CommandOption {
@@ -1559,9 +1570,11 @@ mod tests {
                                     name: "channel".to_owned(),
                                     name_localizations: None,
                                     options: None,
+                                    file_types: None,
                                     required: None,
                                 },
                             ])),
+                            file_types: None,
                             required: None,
                         },
                         CommandOption {
@@ -1592,6 +1605,7 @@ mod tests {
                                     name: "user".to_owned(),
                                     name_localizations: None,
                                     options: None,
+                                    file_types: None,
                                     required: Some(true),
                                 },
                                 CommandOption {
@@ -1611,12 +1625,15 @@ mod tests {
                                     name: "channel".to_owned(),
                                     name_localizations: None,
                                     options: None,
+                                    file_types: None,
                                     required: None,
                                 },
                             ])),
+                            file_types: None,
                             required: None,
                         },
                     ])),
+                    file_types: None,
                     required: None,
                 },
                 CommandOption {
@@ -1661,6 +1678,7 @@ mod tests {
                                     name: "role".to_owned(),
                                     name_localizations: None,
                                     options: None,
+                                    file_types: None,
                                     required: Some(true),
                                 },
                                 CommandOption {
@@ -1680,9 +1698,11 @@ mod tests {
                                     name: "channel".to_owned(),
                                     name_localizations: None,
                                     options: None,
+                                    file_types: None,
                                     required: None,
                                 },
                             ])),
+                            file_types: None,
                             required: None,
                         },
                         CommandOption {
@@ -1713,6 +1733,7 @@ mod tests {
                                     name: "role".to_owned(),
                                     name_localizations: None,
                                     options: None,
+                                    file_types: None,
                                     required: Some(true),
                                 },
                                 CommandOption {
@@ -1732,12 +1753,15 @@ mod tests {
                                     name: "channel".to_owned(),
                                     name_localizations: None,
                                     options: None,
+                                    file_types: None,
                                     required: None,
                                 },
                             ])),
+                            file_types: None,
                             required: None,
                         },
                     ])),
+                    file_types: None,
                     required: None,
                 },
             ]),

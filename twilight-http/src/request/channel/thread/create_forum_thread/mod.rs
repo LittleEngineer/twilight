@@ -3,13 +3,11 @@ mod message;
 pub use self::message::CreateForumThreadMessage;
 
 use self::message::CreateForumThreadMessageFields;
-
-#[cfg(not(target_os = "wasi"))]
-use crate::response::ResponseFuture;
 use crate::{
     client::Client,
     error::Error,
-    request::{Nullable, Request, attachment::AttachmentManager},
+    request::{self, AuditLogReason, Nullable, Request, attachment::AttachmentManager},
+    response::ResponseFuture,
     routing::Route,
 };
 use serde::{Deserialize, Serialize};
@@ -20,6 +18,7 @@ use twilight_model::{
         marker::{ChannelMarker, TagMarker},
     },
 };
+use twilight_validate::request::{ValidationError, audit_reason as validate_audit_reason};
 
 #[derive(Deserialize, Serialize)]
 pub struct ForumThread {
@@ -51,6 +50,7 @@ pub struct CreateForumThread<'a> {
     channel_id: Id<ChannelMarker>,
     fields: CreateForumThreadFields<'a>,
     http: &'a Client,
+    reason: Result<Option<&'a str>, ValidationError>,
 }
 
 impl<'a> CreateForumThread<'a> {
@@ -79,6 +79,7 @@ impl<'a> CreateForumThread<'a> {
                 rate_limit_per_user: None,
             },
             http,
+            reason: Ok(None),
         }
     }
 
@@ -110,7 +111,6 @@ impl<'a> CreateForumThread<'a> {
     /// Execute the request, returning a future resolving to a [`Response`].
     ///
     /// [`Response`]: crate::response::Response
-    #[cfg(not(target_os = "wasi"))]
     fn exec(self) -> ResponseFuture<ForumThread> {
         let http = self.http;
 
@@ -124,6 +124,10 @@ impl<'a> CreateForumThread<'a> {
         let mut request = Request::builder(&Route::CreateForumThread {
             channel_id: self.channel_id.get(),
         });
+
+        if let Some(reason) = self.reason.map_err(Error::validation)? {
+            request = request.headers(request::audit_header(reason)?);
+        }
 
         // Set the default allowed mentions if required.
         if self.fields.message.allowed_mentions.is_none()
@@ -154,5 +158,13 @@ impl<'a> CreateForumThread<'a> {
         }
 
         request.build()
+    }
+}
+
+impl<'a> AuditLogReason<'a> for CreateForumThread<'a> {
+    fn reason(mut self, reason: &'a str) -> Self {
+        self.reason = validate_audit_reason(reason).and(Ok(Some(reason)));
+
+        self
     }
 }

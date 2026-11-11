@@ -47,10 +47,7 @@ detailed on the [`Standby`] type.
 Wait for a message in channel 123 by user 456 with the content "test":
 
 ```rust,no_run
-use twilight_model::{
-    gateway::payload::incoming::MessageCreate,
-    id::Id,
-};
+use twilight_model::id::Id;
 use twilight_standby::Standby;
 
 #[tokio::main]
@@ -59,9 +56,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let channel_id = Id::new(123);
 
-    let message = standby.wait_for_message(channel_id, |event: &MessageCreate| {
-        event.author.id.get() == 456 && event.content == "test"
-    }).await?;
+    let message = standby
+        .wait_for_message(channel_id, |event| {
+            event.message.author.id.get() == 456 && event.content == "test"
+        })
+        .await?;
 
     Ok(())
 }
@@ -75,10 +74,7 @@ including a handler to wait for reactions:
 ```rust,no_run
 use std::{env, sync::Arc};
 use twilight_gateway::{Event, EventTypeFlags, Intents, Shard, ShardId, StreamExt as _};
-use twilight_model::{
-    channel::Message,
-    gateway::payload::incoming::ReactionAdd,
-};
+use twilight_model::channel::Message;
 use twilight_standby::Standby;
 
 #[tokio::main]
@@ -103,8 +99,8 @@ async fn main() -> anyhow::Result<()> {
         standby.process(&event);
 
         match event {
-            Event::MessageCreate(msg) if msg.content == "!react" => {
-                tokio::spawn(react(msg.0, Arc::clone(&standby)));
+            Event::MessageCreate(msg_create) if msg_create.message.content == "!react" => {
+                tokio::spawn(react(msg_create.message, Arc::clone(&standby)));
             },
             _ => {},
         }
@@ -118,9 +114,9 @@ async fn main() -> anyhow::Result<()> {
 async fn react(msg: Message, standby: Arc<Standby>) -> anyhow::Result<()> {
     let author_id = msg.author.id;
 
-    let reaction = standby.wait_for_reaction(msg.id, move |event: &ReactionAdd| {
-        event.user_id == author_id
-    }).await?;
+    let reaction = standby
+        .wait_for_reaction(msg.id, move |event| event.user_id == author_id)
+        .await?;
 
     println!("user reacted with {:?}", reaction.emoji);
 
@@ -134,7 +130,7 @@ For more examples, check out each of the methods on [`Standby`].
 [codecov badge]: https://img.shields.io/codecov/c/gh/twilight-rs/twilight?logo=codecov&style=for-the-badge&token=E9ERLJL0L2
 [codecov link]: https://app.codecov.io/gh/twilight-rs/twilight/
 [discord badge]: https://img.shields.io/discord/745809834183753828?color=%237289DA&label=discord%20server&logo=discord&style=for-the-badge
-[discord link]: https://discord.gg/7jj8n7D
+[discord link]: https://discord.gg/twilight-rs
 [github badge]: https://img.shields.io/badge/github-twilight-6f42c1.svg?style=for-the-badge&logo=github
 [github link]: https://github.com/twilight-rs/twilight
 [license badge]: https://img.shields.io/badge/license-ISC-blue.svg?style=for-the-badge&logo=pastebin

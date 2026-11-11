@@ -25,14 +25,16 @@ mod private {
                 DeleteResponse, GetFollowup, GetResponse, UpdateFollowup, UpdateResponse,
             },
             monetization::{
-                DeleteTestEntitlement, GetSKUs, create_test_entitlement::CreateTestEntitlement,
+                ConsumeEntitlement, DeleteTestEntitlement, GetEntitlement, GetSKUSubscription,
+                GetSKUSubscriptions, GetSKUs, create_test_entitlement::CreateTestEntitlement,
                 get_entitlements::GetEntitlements,
             },
         },
         channel::{
             CreatePin, CreateTypingTrigger, DeleteChannel, DeleteChannelPermission,
-            DeleteChannelPermissionConfigured, DeletePin, FollowNewsChannel, GetChannel, GetPins,
-            UpdateChannel, UpdateChannelPermission,
+            DeleteChannelPermissionConfigured, DeletePin, FollowNewsChannel, GetChannel,
+            GetChannelMemberPermissions, GetChannelRolePermissions, GetPins, UpdateChannel,
+            UpdateChannelPermission,
             invite::{CreateInvite, DeleteInvite, GetChannelInvites, GetInvite},
             message::{
                 CreateMessage, CrosspostMessage, DeleteMessage, DeleteMessages, GetChannelMessages,
@@ -68,16 +70,17 @@ mod private {
                 CreateAutoModerationRule, DeleteAutoModerationRule, GetAutoModerationRule,
                 GetGuildAutoModerationRules, UpdateAutoModerationRule,
             },
-            ban::{CreateBan, DeleteBan, GetBan, GetBans},
+            ban::{BulkGuildBan, CreateBan, DeleteBan, GetBan, GetBans},
             emoji::{CreateEmoji, DeleteEmoji, GetEmoji, GetEmojis, UpdateEmoji},
             integration::{DeleteGuildIntegration, GetGuildIntegrations},
             member::{
-                AddGuildMember, AddRoleToMember, GetGuildMembers, GetMember, RemoveMember,
-                RemoveRoleFromMember, SearchGuildMembers, UpdateGuildMember,
+                AddGuildMember, AddRoleToMember, GetGuildMemberPermissions, GetGuildMembers,
+                GetMember, RemoveMember, RemoveRoleFromMember, SearchGuildMembers,
+                UpdateGuildMember,
             },
             role::{
-                CreateRole, DeleteRole, GetGuildRoleMemberCounts, GetGuildRoles, GetRole,
-                UpdateRole, UpdateRolePositions,
+                CreateRole, DeleteRole, GetGuildRoleMemberCounts, GetGuildRolePermissions,
+                GetGuildRoles, GetRole, UpdateRole, UpdateRolePositions,
             },
             sticker::{
                 CreateGuildSticker, DeleteGuildSticker, GetGuildSticker, GetGuildStickers,
@@ -95,7 +98,7 @@ mod private {
             CreateGuildVoiceScheduledEvent, DeleteGuildScheduledEvent, GetGuildScheduledEvent,
             GetGuildScheduledEventUsers, GetGuildScheduledEvents, UpdateGuildScheduledEvent,
         },
-        sticker::{GetNitroStickerPacks, GetSticker},
+        sticker::{GetNitroStickerPacks, GetSticker, GetStickerPack},
         template::{
             CreateGuildFromTemplate, CreateTemplate, DeleteTemplate, GetTemplate, GetTemplates,
             SyncTemplate, UpdateTemplate,
@@ -114,6 +117,8 @@ mod private {
     impl Sealed for AddGuildMember<'_> {}
     impl Sealed for AddRoleToMember<'_> {}
     impl Sealed for AddThreadMember<'_> {}
+    impl Sealed for BulkGuildBan<'_> {}
+    impl Sealed for ConsumeEntitlement<'_> {}
     impl Sealed for CreateAutoModerationRule<'_> {}
     impl Sealed for CreateBan<'_> {}
     impl Sealed for CreateEmoji<'_> {}
@@ -192,8 +197,10 @@ mod private {
     impl Sealed for GetBans<'_> {}
     impl Sealed for GetChannel<'_> {}
     impl Sealed for GetChannelInvites<'_> {}
+    impl Sealed for GetChannelMemberPermissions<'_> {}
     impl Sealed for GetChannelMessages<'_> {}
     impl Sealed for GetChannelMessagesConfigured<'_> {}
+    impl Sealed for GetChannelRolePermissions<'_> {}
     impl Sealed for GetChannelWebhooks<'_> {}
     impl Sealed for GetCommandPermissions<'_> {}
     impl Sealed for GetCurrentUser<'_> {}
@@ -205,6 +212,7 @@ mod private {
     impl Sealed for GetEmoji<'_> {}
     impl Sealed for GetEmojis<'_> {}
     impl Sealed for GetEntitlements<'_> {}
+    impl Sealed for GetEntitlement<'_> {}
     impl Sealed for GetFollowup<'_> {}
     impl Sealed for GetGateway<'_> {}
     impl Sealed for GetGatewayAuthed<'_> {}
@@ -218,11 +226,13 @@ mod private {
     impl Sealed for GetGuildCommands<'_> {}
     impl Sealed for GetGuildIntegrations<'_> {}
     impl Sealed for GetGuildInvites<'_> {}
+    impl Sealed for GetGuildMemberPermissions<'_> {}
     impl Sealed for GetGuildMembers<'_> {}
     impl Sealed for GetGuildOnboarding<'_> {}
     impl Sealed for GetGuildPreview<'_> {}
     impl Sealed for GetGuildPruneCount<'_> {}
     impl Sealed for GetGuildRoleMemberCounts<'_> {}
+    impl Sealed for GetGuildRolePermissions<'_> {}
     impl Sealed for GetGuildRoles<'_> {}
     impl Sealed for GetGuildScheduledEvent<'_> {}
     impl Sealed for GetGuildScheduledEventUsers<'_> {}
@@ -247,7 +257,10 @@ mod private {
     impl Sealed for GetResponse<'_> {}
     impl Sealed for GetRole<'_> {}
     impl Sealed for GetSKUs<'_> {}
+    impl Sealed for GetSKUSubscriptions<'_> {}
+    impl Sealed for GetSKUSubscription<'_> {}
     impl Sealed for GetStageInstance<'_> {}
+    impl Sealed for GetStickerPack<'_> {}
     impl Sealed for GetSticker<'_> {}
     impl Sealed for GetTemplate<'_> {}
     impl Sealed for GetTemplates<'_> {}

@@ -1,9 +1,8 @@
-#[cfg(not(target_os = "wasi"))]
-use crate::response::{Response, ResponseFuture, marker::ListBody};
 use crate::{
     client::Client,
     error::Error,
     request::{Request, TryIntoRequest},
+    response::{Response, ResponseFuture, marker::ListBody},
     routing::Route,
 };
 use std::future::IntoFuture;
@@ -19,6 +18,7 @@ struct GetCurrentUserGuildsFields {
     after: Option<Id<GuildMarker>>,
     before: Option<Id<GuildMarker>>,
     limit: Option<u16>,
+    shard: Option<u64>,
 }
 
 /// Returns a list of guilds for the current user.
@@ -59,6 +59,7 @@ impl<'a> GetCurrentUserGuilds<'a> {
                 after: None,
                 before: None,
                 limit: None,
+                shard: None,
             }),
             http,
         }
@@ -104,9 +105,21 @@ impl<'a> GetCurrentUserGuilds<'a> {
 
         self
     }
+
+    /// Set the shard to return guilds for. Mandatory for applications using
+    /// Large Bot Sharding.
+    ///
+    /// This is a value of 0 to `max_concurrency` - 1. By default this parameter
+    /// is absent.
+    pub const fn shard(mut self, shard: u64) -> Self {
+        if let Ok(fields) = self.fields.as_mut() {
+            fields.shard = Some(shard);
+        }
+
+        self
+    }
 }
 
-#[cfg(not(target_os = "wasi"))]
 impl IntoFuture for GetCurrentUserGuilds<'_> {
     type Output = Result<Response<ListBody<CurrentUserGuild>>, Error>;
 
@@ -130,6 +143,7 @@ impl TryIntoRequest for GetCurrentUserGuilds<'_> {
             after: fields.after.map(Id::get),
             before: fields.before.map(Id::get),
             limit: fields.limit,
+            shard: fields.shard,
         }))
     }
 }

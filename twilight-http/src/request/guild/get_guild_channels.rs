@@ -1,9 +1,8 @@
-#[cfg(not(target_os = "wasi"))]
-use crate::response::{Response, ResponseFuture, marker::ListBody};
 use crate::{
     client::Client,
     error::Error,
     request::{Request, TryIntoRequest},
+    response::{Response, ResponseFuture, marker::ListBody},
     routing::Route,
 };
 use std::future::IntoFuture;
@@ -13,6 +12,12 @@ use twilight_model::{
 };
 
 /// Get the channels in a guild.
+///
+/// # Channel Obfuscation
+///
+/// Channels the user does not have access to will not be returned via this
+/// endpoint once Discord finalizes the rollout of Channel Obfuscation on or
+/// around November 16th, 2026.
 #[must_use = "requests must be configured and executed"]
 pub struct GetGuildChannels<'a> {
     guild_id: Id<GuildMarker>,
@@ -25,7 +30,6 @@ impl<'a> GetGuildChannels<'a> {
     }
 }
 
-#[cfg(not(target_os = "wasi"))]
 impl IntoFuture for GetGuildChannels<'_> {
     type Output = Result<Response<ListBody<Channel>>, Error>;
 

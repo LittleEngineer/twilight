@@ -391,7 +391,7 @@ pub fn option_characters(option: &CommandOption) -> usize {
                         characters += longest_localization_characters(
                             &choice.name,
                             choice.name_localizations.as_ref(),
-                        ) + string_choice.len();
+                        ) + string_choice.chars().count();
                     }
                 }
             }
@@ -419,12 +419,13 @@ fn longest_localization_characters(
     default: &str,
     localizations: Option<&HashMap<String, String>>,
 ) -> usize {
-    let mut characters = default.len();
+    let mut characters = default.chars().count();
 
     if let Some(localizations) = localizations {
         for localization in localizations.values() {
-            if localization.len() > characters {
-                characters = localization.len();
+            let len = localization.chars().count();
+            if len > characters {
+                characters = len;
             }
         }
     }
@@ -992,10 +993,13 @@ mod tests {
                             "b".repeat(10),
                         )])),
                         options: None,
+                        file_types: None,
                         required: Some(false),
                     }])),
+                    file_types: None,
                     required: None,
                 }])),
+                file_types: None,
                 required: None,
             }]),
             version: Id::new(4),
@@ -1032,6 +1036,7 @@ mod tests {
             name: "name".to_owned(),
             name_localizations: None,
             options: None,
+            file_types: None,
             required: None,
         };
         let mut options = Vec::from([option.clone()]);
@@ -1058,6 +1063,7 @@ mod tests {
             name: "testcommand".to_string(),
             name_localizations: None,
             options: None,
+            file_types: None,
             required: None,
         };
         let toolong = CommandOption {

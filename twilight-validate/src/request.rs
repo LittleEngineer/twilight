@@ -7,8 +7,8 @@ use std::{
     fmt::{Display, Formatter, Result as FmtResult},
     time::{SystemTime, UNIX_EPOCH},
 };
-use twilight_model::id::Id;
 use twilight_model::id::marker::{ChannelMarker, RoleMarker};
+use twilight_model::id::{Id, marker::UserMarker};
 use twilight_model::util::Timestamp;
 
 /// The maximum audit log reason length in UTF-16 codepoints.
@@ -59,6 +59,12 @@ pub const BIO_LIMIT_MAX: usize = 400;
 /// Minimum length of a bio.
 pub const BIO_LIMIT_MIN: usize = 1;
 
+/// Maximum amount of seconds (7 days) for messages to be deleted upon bulk guild ban.
+pub const BULK_GUILD_BAN_DELETE_MESSAGE_SECONDS_MAX: u32 = 604_800;
+
+/// Maximum amount of user IDs to bulk ban.
+pub const BULK_GUILD_BAN_USER_LIMIT_MAX: usize = 200;
+
 /// Maximum amount of seconds (`604_800` this is equivalent to `7` days) for messages to be deleted upon ban.
 pub const CREATE_GUILD_BAN_DELETE_MESSAGE_SECONDS_MAX: u32 = 604_800;
 
@@ -103,6 +109,12 @@ pub const GET_REACTIONS_LIMIT_MIN: u16 = 1;
 
 /// Minimum amount of users to return when getting reactions.
 pub const GET_REACTIONS_LIMIT_MAX: u16 = 100;
+
+/// Maximum amount of subscriptions to return when getting SKU subscriptions.
+pub const GET_SKU_SUBSCRIPTIONS_LIMIT_MIN: u8 = 1;
+
+/// Minimum amount of subscriptions to return when getting SKU subscriptions.
+pub const GET_SKU_SUBSCRIPTIONS_LIMIT_MAX: u8 = 100;
 
 /// Maximum length of a guild's name.
 pub const GUILD_NAME_LENGTH_MAX: usize = 100;
@@ -183,7 +195,7 @@ pub const USERNAME_LIMIT_MIN: usize = 2;
 pub const WEBHOOK_USERNAME_LIMIT_MAX: usize = 80;
 
 /// Minimum length of a webhook username.
-pub const WEBHOOK_USERNAME_LIMIT_MIN: usize = 2;
+pub const WEBHOOK_USERNAME_LIMIT_MIN: usize = 1;
 
 /// Forbidden substrings in usernames.
 const USERNAME_INVALID_SUBSTRINGS: [&str; 5] = ["@", "#", ":", "```", "discord"];
@@ -342,6 +354,22 @@ impl Display for ValidationError {
                 f.write_str(" and at most ")?;
                 Display::fmt(&BIO_LIMIT_MAX, f)
             }
+            ValidationErrorType::BulkGuildBanDeleteMessageSeconds {
+                seconds: delete_message_seconds,
+            } => {
+                f.write_str("provided bulk guild ban delete_message_seconds is ")?;
+                Display::fmt(delete_message_seconds, f)?;
+                f.write_str(", but it must be at most ")?;
+
+                Display::fmt(&BULK_GUILD_BAN_DELETE_MESSAGE_SECONDS_MAX, f)
+            }
+            ValidationErrorType::BulkGuildBanUsers { len } => {
+                f.write_str("provided bulk guild ban users has ")?;
+                Display::fmt(len, f)?;
+                f.write_str("entries, but it must be at most ")?;
+
+                Display::fmt(&BULK_GUILD_BAN_USER_LIMIT_MAX, f)
+            }
             ValidationErrorType::CreateGuildBanDeleteMessageSeconds {
                 seconds: delete_message_seconds,
             } => {
@@ -414,6 +442,15 @@ impl Display for ValidationError {
                 f.write_str(" and at most ")?;
 
                 Display::fmt(&GET_REACTIONS_LIMIT_MAX, f)
+            }
+            ValidationErrorType::GetSKUSubscriptions { limit } => {
+                f.write_str("provided get sku subscriptions limit is ")?;
+                Display::fmt(limit, f)?;
+                f.write_str(", but it must be at least ")?;
+                Display::fmt(&GET_SKU_SUBSCRIPTIONS_LIMIT_MIN, f)?;
+                f.write_str(" and at most ")?;
+
+                Display::fmt(&GET_SKU_SUBSCRIPTIONS_LIMIT_MAX, f)
             }
             ValidationErrorType::GuildName { len } => {
                 f.write_str("provided guild name length is ")?;
@@ -641,6 +678,16 @@ pub enum ValidationErrorType {
         /// Invalid length.
         len: usize,
     },
+    /// Provided bulk guild ban delete message seconds was invalid.
+    BulkGuildBanDeleteMessageSeconds {
+        /// Invalid seconds.
+        seconds: u32,
+    },
+    /// Provided bulk guild ban list of users is too long.
+    BulkGuildBanUsers {
+        /// Invalid length.
+        len: usize,
+    },
     /// Provided create guild ban delete message seconds was invalid.
     CreateGuildBanDeleteMessageSeconds {
         /// Invalid seconds.
@@ -685,6 +732,11 @@ pub enum ValidationErrorType {
     GetReactions {
         /// Invalid limit.
         limit: u16,
+    },
+    /// Provided get SKU Subscriptions limit was invalid.
+    GetSKUSubscriptions {
+        /// Invalid limit.
+        limit: u8,
     },
     /// Provided guild name was invalid.
     GuildName {
@@ -1191,6 +1243,52 @@ pub fn bio(bio: impl AsRef<str>) -> Result<(), ValidationError> {
     }
 }
 
+/// Ensure that the delete message seconds amount for the Bulk Guild Ban request
+/// is correct.
+///
+/// The seconds must be at most [`BULK_GUILD_BAN_DELETE_MESSAGE_SECONDS_MAX`]. This
+/// is based on [this documentation entry].
+///
+/// # Errors
+///
+/// Returns an error of type [`BulkGuildBanDeleteMessageSeconds`] if the seconds is
+/// invalid.
+///
+/// [`BulkGuildBanDeleteMessageSeconds`]: ValidationErrorType::BulkGuildBanDeleteMessageSeconds
+/// [this documentation entry]: https://docs.discord.com/developers/resources/guild#bulk-guild-ban
+pub const fn bulk_guild_ban_delete_message_seconds(seconds: u32) -> Result<(), ValidationError> {
+    if seconds <= BULK_GUILD_BAN_DELETE_MESSAGE_SECONDS_MAX {
+        Ok(())
+    } else {
+        Err(ValidationError {
+            kind: ValidationErrorType::BulkGuildBanDeleteMessageSeconds { seconds },
+        })
+    }
+}
+
+/// Ensure that the user IDs for the Bulk Guild Ban request is correct.
+///
+/// The user IDs must have at most [`BULK_GUILD_BAN_USER_LIMIT_MAX`] elements.
+/// This is based on [this documentation entry].
+///
+/// # Errors
+///
+/// Returns an error of type [`BulkGuildBanUsers`] if the user IDs are invalid.
+///
+/// [`BulkGuildBanUsers`]: ValidationErrorType::BulkGuildBanUsers
+/// [this documentation entry]: https://docs.discord.com/developers/resources/guild#bulk-guild-ban
+pub const fn bulk_guild_ban_users(user_ids: &[Id<UserMarker>]) -> Result<(), ValidationError> {
+    if user_ids.len() > BULK_GUILD_BAN_USER_LIMIT_MAX {
+        return Err(ValidationError {
+            kind: ValidationErrorType::BulkGuildBanUsers {
+                len: user_ids.len(),
+            },
+        });
+    }
+
+    Ok(())
+}
+
 /// Ensure that the delete message seconds amount for the Create Guild Ban request
 /// is correct.
 ///
@@ -1386,6 +1484,28 @@ pub const fn get_reactions_limit(limit: u16) -> Result<(), ValidationError> {
     } else {
         Err(ValidationError {
             kind: ValidationErrorType::GetReactions { limit },
+        })
+    }
+}
+
+/// Ensure that the limit for the Get SKU Subscriptions endpoint is correct.
+///
+/// The limit must be at least [`GET_SKU_SUBSCRIPTIONS_LIMIT_MIN`] and at most
+/// [`GET_SKU_SUBSCRIPTIONS_LIMIT_MAX`]. This is based on
+/// [this documentation entry].
+///
+/// # Errors
+///
+/// Returns an error of type [`GetSKUSubscriptions`] if the limit is invalid.
+///
+/// [`GetSKUSubscriptions`]: ValidationErrorType::GetSKUSubscriptions
+/// [this documentation entry]: https://docs.discord.com/developers/resources/subscription#list-sku-subscriptions
+pub const fn get_sku_subscriptions_limit(limit: u8) -> Result<(), ValidationError> {
+    if limit >= GET_SKU_SUBSCRIPTIONS_LIMIT_MIN && limit <= GET_SKU_SUBSCRIPTIONS_LIMIT_MAX {
+        Ok(())
+    } else {
+        Err(ValidationError {
+            kind: ValidationErrorType::GetSKUSubscriptions { limit },
         })
     }
 }
@@ -1923,6 +2043,29 @@ mod tests {
     }
 
     #[test]
+    fn bulk_guild_ban_delete_message_seconds_max() {
+        assert!(bulk_guild_ban_delete_message_seconds(0).is_ok());
+        assert!(bulk_guild_ban_delete_message_seconds(1).is_ok());
+        assert!(bulk_guild_ban_delete_message_seconds(604_800).is_ok());
+
+        assert!(bulk_guild_ban_delete_message_seconds(604_801).is_err());
+    }
+
+    #[test]
+    fn bulk_guild_ban_users_limit() {
+        fn user_id_iter() -> impl Iterator<Item = Id<UserMarker>> {
+            std::iter::successors(Some(Id::<UserMarker>::new(1)), |previous| {
+                Some(Id::new(previous.get() + 1))
+            })
+        }
+
+        let just_enough = user_id_iter().take(200).collect::<Vec<_>>();
+        assert!(bulk_guild_ban_users(&just_enough).is_ok());
+        let too_many = user_id_iter().take(201).collect::<Vec<_>>();
+        assert!(bulk_guild_ban_users(&too_many).is_err());
+    }
+
+    #[test]
     fn create_guild_ban_delete_message_seconds_max() {
         assert!(create_guild_ban_delete_message_seconds(0).is_ok());
         assert!(create_guild_ban_delete_message_seconds(1).is_ok());
@@ -1999,6 +2142,15 @@ mod tests {
 
         assert!(get_reactions_limit(0).is_err());
         assert!(get_reactions_limit(101).is_err());
+    }
+
+    #[test]
+    fn get_sku_subscriptions_limit_count() {
+        assert!(get_sku_subscriptions_limit(1).is_ok());
+        assert!(get_sku_subscriptions_limit(100).is_ok());
+
+        assert!(get_sku_subscriptions_limit(0).is_err());
+        assert!(get_sku_subscriptions_limit(101).is_err());
     }
 
     #[test]
@@ -2140,7 +2292,7 @@ mod tests {
         assert!(webhook_username("aa").is_ok());
         assert!(webhook_username("a".repeat(80)).is_ok());
 
-        assert!(webhook_username("a").is_err());
+        assert!(webhook_username("").is_err());
         assert!(webhook_username("a".repeat(81)).is_err());
 
         assert!(webhook_username("clyde").is_err());

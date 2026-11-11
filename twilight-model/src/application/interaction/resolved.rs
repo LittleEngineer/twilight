@@ -61,6 +61,9 @@ pub struct InteractionChannel {
     pub parent_id: Option<Id<ChannelMarker>>,
     /// Computed permissions, including overwrites, for the invoking user in the channel.
     pub permissions: Permissions,
+    /// Computed permissions, including overwrites, for the bot in the channel.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app_permissions: Option<Permissions>,
     /// Metadata about a thread.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thread_metadata: Option<ThreadMetadata>,
@@ -143,6 +146,9 @@ mod tests {
                     duration_secs: None,
                     height: Some(2674),
                     id: Id::new(400),
+                    // Thumbhash of the twilight project logo.
+                    placeholder: Some("zSeKDQIoCLiHeIKeiLyfrsBqCIaYaHJ2Vg".to_owned()),
+                    placeholder_version: Some(1),
                     proxy_url: "https://proxy.example.com/rainbow_dash.png".to_owned(),
                     size: 13370,
                     title: None,
@@ -160,6 +166,7 @@ mod tests {
                     name: "channel name".into(),
                     parent_id: None,
                     permissions: Permissions::empty(),
+                    app_permissions: None,
                     thread_metadata: None,
                 },
             )])
@@ -193,7 +200,7 @@ mod tests {
                         avatar: Some(image_hash::AVATAR),
                         avatar_decoration: None,
                         avatar_decoration_data: None,
-                        banner: None,
+                        banner: Some(image_hash::BANNER),
                         bot: false,
                         discriminator: 1,
                         email: None,
@@ -329,7 +336,7 @@ mod tests {
                 Token::Str("400"),
                 Token::Struct {
                     name: "Attachment",
-                    len: 9,
+                    len: 11,
                 },
                 Token::Str("content_type"),
                 Token::Some,
@@ -344,6 +351,12 @@ mod tests {
                 Token::Str("id"),
                 Token::NewtypeStruct { name: "Id" },
                 Token::Str("400"),
+                Token::Str("placeholder"),
+                Token::Some,
+                Token::Str("zSeKDQIoCLiHeIKeiLyfrsBqCIaYaHJ2Vg"),
+                Token::Str("placeholder_version"),
+                Token::Some,
+                Token::U64(1),
                 Token::Str("proxy_url"),
                 Token::Str("https://proxy.example.com/rainbow_dash.png"),
                 Token::Str("size"),
@@ -426,7 +439,8 @@ mod tests {
                 Token::Str("avatar_decoration_data"),
                 Token::None,
                 Token::Str("banner"),
-                Token::None,
+                Token::Some,
+                Token::Str(image_hash::BANNER_INPUT),
                 Token::Str("bot"),
                 Token::Bool(false),
                 Token::Str("discriminator"),

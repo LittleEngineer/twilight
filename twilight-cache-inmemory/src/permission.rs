@@ -823,6 +823,7 @@ mod tests {
             rtc_region: None,
             thread_metadata: None,
             topic: None,
+            total_message_sent: None,
             user_limit: None,
             video_quality_mode: None,
         }
@@ -868,6 +869,7 @@ mod tests {
             rtc_region: None,
             thread_metadata: None,
             topic: None,
+            total_message_sent: None,
             user_limit: None,
             video_quality_mode: None,
         }
@@ -931,6 +933,7 @@ mod tests {
         });
         cache.update(&MemberUpdate {
             avatar: None,
+            banner: None,
             communication_disabled_until: None,
             guild_id: GUILD_ID,
             deaf: None,
@@ -1120,6 +1123,7 @@ mod tests {
         ));
         cache.update(&MemberUpdate {
             avatar: None,
+            banner: None,
             communication_disabled_until: Some(in_past),
             guild_id: GUILD_ID,
             deaf: None,

@@ -11,15 +11,24 @@ use crate::request::{
             UpdateApplicationEmoji,
         },
         monetization::{
-            CreateTestEntitlement, CreateTestEntitlementOwner, DeleteTestEntitlement,
-            GetEntitlements, GetSKUs,
+            ConsumeEntitlement, CreateTestEntitlement, CreateTestEntitlementOwner,
+            DeleteTestEntitlement, GetEntitlement, GetEntitlements, GetSKUSubscription,
+            GetSKUSubscriptions, GetSKUs,
         },
     },
-    guild::user::{GetCurrentUserVoiceState, GetUserVoiceState},
+    channel::{GetChannelMemberPermissions, GetChannelRolePermissions},
+    guild::{
+        ban::BulkGuildBan,
+        member::GetGuildMemberPermissions,
+        role::GetGuildRolePermissions,
+        user::{GetCurrentUserVoiceState, GetUserVoiceState},
+    },
+    sticker::GetStickerPack,
 };
 #[allow(deprecated)]
 use crate::{
     API_VERSION,
+    client::connector::Connector,
     error::{Error, ErrorType},
     request::{
         GetCurrentAuthorizationInformation, GetGateway, GetUserApplicationInfo, GetVoiceRegions,
@@ -96,16 +105,13 @@ use crate::{
             UpdateCurrentUser,
         },
     },
+    response::ResponseFuture,
 };
-#[cfg(not(target_os = "wasi"))]
-use crate::{client::connector::Connector, response::ResponseFuture};
 use http::header::{
     AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, HeaderMap, HeaderValue, USER_AGENT,
 };
 use http_body_util::Full;
-#[cfg(not(target_os = "wasi"))]
 use hyper::body::Bytes;
-#[cfg(not(target_os = "wasi"))]
 use hyper_util::client::legacy::Client as HyperClient;
 use std::{
     fmt::{Debug, Formatter, Result as FmtResult},
@@ -116,7 +122,6 @@ use std::{
     },
     time::Duration,
 };
-#[cfg(not(target_os = "wasi"))]
 use twilight_http_ratelimiting::{Endpoint, RateLimiter};
 use twilight_model::{
     channel::{ChannelType, message::AllowedMentions},
@@ -130,7 +135,8 @@ use twilight_model::{
         marker::{
             ApplicationMarker, AutoModerationRuleMarker, ChannelMarker, EmojiMarker,
             EntitlementMarker, GuildMarker, IntegrationMarker, MessageMarker, RoleMarker,
-            ScheduledEventMarker, SkuMarker, StickerMarker, UserMarker, WebhookMarker,
+            ScheduledEventMarker, SkuMarker, StickerMarker, StickerPackMarker, SubscriptionMarker,
+            UserMarker, WebhookMarker,
         },
     },
 };
@@ -244,7 +250,6 @@ impl Deref for Token {
 ///
 /// [here]: https://discord.com/developers/applications
 #[derive(Debug)]
-#[cfg(not(target_os = "wasi"))]
 pub struct Client {
     pub(crate) default_allowed_mentions: Option<AllowedMentions>,
     default_headers: Option<HeaderMap>,
@@ -261,40 +266,8 @@ pub struct Client {
     use_http: bool,
 }
 
-/// Twilight's http client.
-///
-/// # Interactions
-///
-/// HTTP interaction requests may be accessed via the [`Client::interaction`]
-/// method.
-///
-/// # Using the client in multiple tasks
-///
-/// To use a client instance in multiple tasks, consider wrapping it in an
-/// [`std::sync::Arc`] or [`std::rc::Rc`].
-///
-/// # Examples
-///
-/// Use [`ClientBuilder`] to create a client called `client`:
-/// ```no_run
-/// use twilight_http::Client;
-///
-/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-/// let client = Client::builder().build();
-/// # Ok(()) }
-/// ```
-///
-/// All the examples on this page assume you have already created a client, and have named it
-/// `client`.
-#[derive(Debug)]
-#[cfg(target_os = "wasi")]
-pub struct Client {
-    pub(crate) default_allowed_mentions: Option<AllowedMentions>,
-}
-
 impl Client {
     /// Create a new client with a token.
-    #[cfg(not(target_os = "wasi"))]
     pub fn new(token: String) -> Self {
         ClientBuilder::default().token(token).build()
     }
@@ -310,7 +283,6 @@ impl Client {
     ///
     /// If the initial token provided is not prefixed with `Bot `, it will be, and this method
     /// reflects that.
-    #[cfg(not(target_os = "wasi"))]
     pub fn token(&self) -> Option<&str> {
         self.token.as_deref()
     }
@@ -370,7 +342,6 @@ impl Client {
     ///
     /// This will return `None` only if ratelimit handling
     /// has been explicitly disabled in the [`ClientBuilder`].
-    #[cfg(not(target_os = "wasi"))]
     pub const fn ratelimiter(&self) -> Option<&RateLimiter> {
         self.ratelimiter.as_ref()
     }
@@ -571,6 +542,45 @@ impl Client {
         DeleteBan::new(self, guild_id, user_id)
     }
 
+    /// Perform a bulk ban of users from a guild.
+    ///
+    /// Requires both the [`BAN_MEMBERS`] and [`MANAGE_GUILD`] permissions.
+    ///
+    /// # Examples
+    ///
+    /// Ban a list of users from a guild along with the last day's messages:
+    ///
+    /// ```no_run
+    /// use twilight_http::{Client, request::AuditLogReason};
+    /// use twilight_model::id::Id;
+    ///
+    /// # #[tokio::main]
+    /// # async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # use twilight_model::id::marker::UserMarker;
+    /// # fn determine_users_to_ban() -> Vec<Id<UserMarker>> { Vec::new() }
+    /// let client = Client::new("my token".to_owned());
+    ///
+    /// let guild_id = Id::new(1);
+    /// let user_ids = determine_users_to_ban();
+    ///
+    /// client
+    ///     .bulk_guild_ban(guild_id, &user_ids)
+    ///     .delete_message_seconds(86_400)
+    ///     .reason("insulting my little pony")
+    ///     .await?;
+    /// # Ok(()) }
+    /// ```
+    ///
+    /// [`BAN_MEMBERS`]: twilight_model::guild::Permissions::BAN_MEMBERS
+    /// [`MANAGE_GUILD`]: twilight_model::guild::Permissions::MANAGE_GUILD
+    pub fn bulk_guild_ban<'a>(
+        &'a self,
+        guild_id: Id<GuildMarker>,
+        user_ids: &'a [Id<UserMarker>],
+    ) -> BulkGuildBan<'a> {
+        BulkGuildBan::new(self, guild_id, user_ids)
+    }
+
     /// Get a channel by its ID.
     ///
     /// # Examples
@@ -716,6 +726,25 @@ impl Client {
         permission_overwrite: &PermissionOverwrite,
     ) -> UpdateChannelPermission<'_> {
         UpdateChannelPermission::new(self, channel_id, permission_overwrite)
+    }
+
+    /// Get a member's computed permissions in a channel.
+    pub const fn channel_member_permissions(
+        &self,
+        channel_id: Id<ChannelMarker>,
+        user_id: Id<UserMarker>,
+    ) -> GetChannelMemberPermissions<'_> {
+        GetChannelMemberPermissions::new(self, channel_id, user_id)
+    }
+
+    /// Get the permissions granted by the specified role together with `@everyone`,
+    /// applying their channel overwrites.
+    pub const fn channel_role_permissions(
+        &self,
+        channel_id: Id<ChannelMarker>,
+        role_id: Id<RoleMarker>,
+    ) -> GetChannelRolePermissions<'_> {
+        GetChannelRolePermissions::new(self, channel_id, role_id)
     }
 
     /// Get all the webhooks of a channel.
@@ -866,6 +895,15 @@ impl Client {
     /// ```
     pub const fn entitlements(&self, application_id: Id<ApplicationMarker>) -> GetEntitlements<'_> {
         GetEntitlements::new(self, application_id)
+    }
+
+    /// Get an entitlement.
+    pub const fn entitlement(
+        &self,
+        application_id: Id<ApplicationMarker>,
+        entitlement_id: Id<EntitlementMarker>,
+    ) -> GetEntitlement<'_> {
+        GetEntitlement::new(self, application_id, entitlement_id)
     }
 
     /// Get an emoji for a guild by the the guild's ID and emoji's ID.
@@ -1192,6 +1230,16 @@ impl Client {
         user_id: Id<UserMarker>,
     ) -> GetMember<'_> {
         GetMember::new(self, guild_id, user_id)
+    }
+
+    /// Get a member's computed guild permissions, combining their roles with
+    /// `@everyone`.
+    pub const fn guild_member_permissions(
+        &self,
+        guild_id: Id<GuildMarker>,
+        user_id: Id<UserMarker>,
+    ) -> GetGuildMemberPermissions<'_> {
+        GetGuildMemberPermissions::new(self, guild_id, user_id)
     }
 
     /// Add a user to a guild.
@@ -1721,6 +1769,19 @@ impl Client {
     /// Get a role of a guild.
     pub const fn role(&self, guild_id: Id<GuildMarker>, role_id: Id<RoleMarker>) -> GetRole<'_> {
         GetRole::new(self, guild_id, role_id)
+    }
+
+    /// Get the combined guild permissions of the specified role and
+    /// `@everyone`.
+    ///
+    /// This calculation does not include other roles or member-specific
+    /// restrictions.
+    pub const fn role_permissions(
+        &self,
+        guild_id: Id<GuildMarker>,
+        role_id: Id<RoleMarker>,
+    ) -> GetGuildRolePermissions<'_> {
+        GetGuildRolePermissions::new(self, guild_id, role_id)
     }
 
     /// Create a role in a guild.
@@ -2499,6 +2560,11 @@ impl Client {
         GetNitroStickerPacks::new(self)
     }
 
+    /// Get information about a sticker pack and its stickers.
+    pub const fn sticker_pack(&self, sticker_pack_id: Id<StickerPackMarker>) -> GetStickerPack<'_> {
+        GetStickerPack::new(self, sticker_pack_id)
+    }
+
     /// Returns a list of stickers in a guild.
     ///
     /// # Examples
@@ -2694,6 +2760,18 @@ impl Client {
         CreateTestEntitlement::new(self, application_id, sku_id, owner)
     }
 
+    /// For One-Time Purchase consumable SKUs, marks a given entitlement for the
+    /// user as consumed.
+    ///
+    /// The entitlement will have `consumed` as true when listing entitlements.
+    pub const fn consume_entitlement(
+        &self,
+        application_id: Id<ApplicationMarker>,
+        entitlement_id: Id<EntitlementMarker>,
+    ) -> ConsumeEntitlement<'_> {
+        ConsumeEntitlement::new(self, application_id, entitlement_id)
+    }
+
     /// Ends a poll in a channel.
     ///
     /// # Examples
@@ -2798,6 +2876,20 @@ impl Client {
     /// # Ok(()) }
     pub const fn get_skus(&self, application_id: Id<ApplicationMarker>) -> GetSKUs<'_> {
         GetSKUs::new(self, application_id)
+    }
+
+    /// Returns all subscriptions containing the SKU, filtered by user.
+    pub const fn get_sku_subscriptions(&self, sku_id: Id<SkuMarker>) -> GetSKUSubscriptions<'_> {
+        GetSKUSubscriptions::new(self, sku_id)
+    }
+
+    /// Get a subscription by SKU ID and Subscription ID.
+    pub const fn get_sku_subscription(
+        &self,
+        sku_id: Id<SkuMarker>,
+        subscription_id: Id<SubscriptionMarker>,
+    ) -> GetSKUSubscription<'_> {
+        GetSKUSubscription::new(self, sku_id, subscription_id)
     }
 
     /// Gets all emojis associated with an application
@@ -2924,7 +3016,6 @@ impl Client {
     /// token has become invalid due to expiration, revocation, etc.
     ///
     /// [`Response`]: super::response::Response
-    #[cfg(not(target_os = "wasi"))]
     pub fn request<T>(&self, request: Request) -> ResponseFuture<T> {
         match self.try_request::<T>(request) {
             Ok(future) => future,
@@ -2932,7 +3023,6 @@ impl Client {
         }
     }
 
-    #[cfg(not(target_os = "wasi"))]
     fn try_request<T>(&self, request: Request) -> Result<ResponseFuture<T>, Error> {
         if let Some(token_invalidated) = self.token_invalidated.as_ref()
             && token_invalidated.load(Ordering::Relaxed)
