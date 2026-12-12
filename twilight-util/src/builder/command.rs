@@ -48,7 +48,7 @@ use twilight_model::{
     application::{
         command::{
             Command, CommandOption, CommandOptionChoice, CommandOptionChoiceValue,
-            CommandOptionType, CommandType,
+            CommandOptionType, CommandType, EntryPointHandler,
         },
         interaction::InteractionContextType,
     },
@@ -72,10 +72,10 @@ impl CommandBuilder {
         Self(Command {
             application_id: None,
             default_member_permissions: None,
-            dm_permission: None,
             description: description.into(),
             description_localizations: None,
             guild_id: None,
+            handler: None,
             id: None,
             kind,
             name: name.into(),
@@ -115,6 +115,17 @@ impl CommandBuilder {
         self
     }
 
+    /// Set the entry point handler for the command.
+    ///
+    /// Only applicable for commands of type [`CommandType::EntryPoint`].
+    ///
+    /// Defaults to [`None`].
+    pub const fn handler(mut self, handler: EntryPointHandler) -> Self {
+        self.0.handler = Some(handler);
+
+        self
+    }
+
     /// Set the contexts of the command.
     ///
     /// Defaults to nothing.
@@ -132,17 +143,6 @@ impl CommandBuilder {
         default_member_permissions: Permissions,
     ) -> Self {
         self.0.default_member_permissions = Some(default_member_permissions);
-
-        self
-    }
-
-    /// Set whether the command is available in DMs.
-    ///
-    /// Defaults to [`None`].
-    #[deprecated(note = "use contexts instead")]
-    #[allow(deprecated)]
-    pub const fn dm_permission(mut self, dm_permission: bool) -> Self {
-        self.0.dm_permission = Some(dm_permission);
 
         self
     }
@@ -1497,10 +1497,10 @@ mod tests {
             application_id: None,
             contexts: None,
             default_member_permissions: None,
-            dm_permission: None,
             description: String::from("Get or edit permissions for a user or a role"),
             description_localizations: None,
             guild_id: None,
+            handler: None,
             id: None,
             integration_types: None,
             kind: CommandType::ChatInput,

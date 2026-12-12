@@ -77,6 +77,10 @@ pub enum ComponentType {
     ///
     /// [`FileUpload`]: super::FileUpload
     FileUpload,
+    /// Component is a [`RadioGroup`] that allows for a group of selectable radio buttons in modals
+    ///
+    /// [`RadioGroup`]: super::RadioGroup
+    RadioGroup,
     /// Component is a [`CheckboxGroup`] that allows for a group of selectable checkboxes in modals
     ///
     /// [`CheckboxGroup`]: super::CheckboxGroup
@@ -85,6 +89,22 @@ pub enum ComponentType {
     ///
     /// [`Checkbox`]: super::Checkbox
     Checkbox,
+    /// Component is an [`OverflowMenu`] containing groups of menu action items.
+    ///
+    /// [`OverflowMenu`]: super::OverflowMenu
+    OverflowMenu,
+    /// Component is a [`MenuActionItem`] within an overflow menu group.
+    ///
+    /// [`MenuActionItem`]: super::MenuActionItem
+    MenuActionItem,
+    /// Component is a [`ColorPicker`] that allows picking a color in modals
+    ///
+    /// [`ColorPicker`]: super::ColorPicker
+    ColorPicker,
+    /// Component is a [`Collapsible`] section that users can toggle to show/hide the components nested inside.
+    ///
+    /// [`Collapsible`]: super::Collapsible
+    Collapsible,
     /// Variant value is unknown to the library.
     Unknown(u8),
 }
@@ -109,8 +129,13 @@ impl From<u8> for ComponentType {
             17 => ComponentType::Container,
             18 => ComponentType::Label,
             19 => ComponentType::FileUpload,
+            21 => ComponentType::RadioGroup,
             22 => ComponentType::CheckboxGroup,
             23 => ComponentType::Checkbox,
+            24 => ComponentType::Collapsible,
+            25 => ComponentType::OverflowMenu,
+            26 => ComponentType::MenuActionItem,
+            28 => ComponentType::ColorPicker,
             unknown => ComponentType::Unknown(unknown),
         }
     }
@@ -136,8 +161,13 @@ impl From<ComponentType> for u8 {
             ComponentType::Container => 17,
             ComponentType::Label => 18,
             ComponentType::FileUpload => 19,
+            ComponentType::RadioGroup => 21,
             ComponentType::CheckboxGroup => 22,
             ComponentType::Checkbox => 23,
+            ComponentType::Collapsible => 24,
+            ComponentType::OverflowMenu => 25,
+            ComponentType::MenuActionItem => 26,
+            ComponentType::ColorPicker => 28,
             ComponentType::Unknown(unknown) => unknown,
         }
     }
@@ -178,8 +208,13 @@ impl ComponentType {
             ComponentType::Container => "Container",
             ComponentType::Label => "Label",
             ComponentType::FileUpload => "FileUpload",
+            ComponentType::RadioGroup => "RadioGroup",
             ComponentType::CheckboxGroup => "CheckboxGroup",
             ComponentType::Checkbox => "Checkbox",
+            ComponentType::Collapsible => "Collapsible",
+            ComponentType::OverflowMenu => "OverflowMenu",
+            ComponentType::MenuActionItem => "MenuActionItem",
+            ComponentType::ColorPicker => "ColorPicker",
             ComponentType::Unknown(_) => "Unknown",
         }
     }
@@ -229,6 +264,14 @@ mod tests {
         serde_test::assert_tokens(&ComponentType::Separator, &[Token::U8(14)]);
         serde_test::assert_tokens(&ComponentType::Container, &[Token::U8(17)]);
         serde_test::assert_tokens(&ComponentType::Label, &[Token::U8(18)]);
+        serde_test::assert_tokens(&ComponentType::FileUpload, &[Token::U8(19)]);
+        serde_test::assert_tokens(&ComponentType::RadioGroup, &[Token::U8(21)]);
+        serde_test::assert_tokens(&ComponentType::CheckboxGroup, &[Token::U8(22)]);
+        serde_test::assert_tokens(&ComponentType::Checkbox, &[Token::U8(23)]);
+        serde_test::assert_tokens(&ComponentType::Collapsible, &[Token::U8(24)]);
+        serde_test::assert_tokens(&ComponentType::OverflowMenu, &[Token::U8(25)]);
+        serde_test::assert_tokens(&ComponentType::MenuActionItem, &[Token::U8(26)]);
+        serde_test::assert_tokens(&ComponentType::ColorPicker, &[Token::U8(28)]);
         serde_test::assert_tokens(&ComponentType::Unknown(99), &[Token::U8(99)]);
     }
 
@@ -250,6 +293,14 @@ mod tests {
         assert_eq!("Separator", ComponentType::Separator.name());
         assert_eq!("Container", ComponentType::Container.name());
         assert_eq!("Label", ComponentType::Label.name());
+        assert_eq!("FileUpload", ComponentType::FileUpload.name());
+        assert_eq!("RadioGroup", ComponentType::RadioGroup.name());
+        assert_eq!("CheckboxGroup", ComponentType::CheckboxGroup.name());
+        assert_eq!("Checkbox", ComponentType::Checkbox.name());
+        assert_eq!("Collapsible", ComponentType::Collapsible.name());
+        assert_eq!("OverflowMenu", ComponentType::OverflowMenu.name());
+        assert_eq!("MenuActionItem", ComponentType::MenuActionItem.name());
+        assert_eq!("ColorPicker", ComponentType::ColorPicker.name());
         assert_eq!("Unknown", ComponentType::Unknown(99).name());
     }
 }

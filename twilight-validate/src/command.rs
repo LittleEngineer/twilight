@@ -323,7 +323,7 @@ pub fn command(value: &Command) -> Result<(), CommandValidationError> {
         ..
     } = value;
 
-    if *kind == CommandType::ChatInput {
+    if *kind == CommandType::ChatInput || *kind == CommandType::EntryPoint {
         self::description(description)?;
         if let Some(description_localizations) = description_localizations {
             for description in description_localizations.values() {
@@ -339,7 +339,7 @@ pub fn command(value: &Command) -> Result<(), CommandValidationError> {
     if let Some(name_localizations) = name_localizations {
         for name in name_localizations.values() {
             match kind {
-                CommandType::ChatInput => self::chat_input_name(name)?,
+                CommandType::ChatInput | CommandType::EntryPoint => chat_input_name(name)?,
                 CommandType::User | CommandType::Message => {
                     self::name(name)?;
                 }
@@ -350,7 +350,7 @@ pub fn command(value: &Command) -> Result<(), CommandValidationError> {
     }
 
     match kind {
-        CommandType::ChatInput => self::chat_input_name(name),
+        CommandType::ChatInput | CommandType::EntryPoint => chat_input_name(name),
         CommandType::User | CommandType::Message => self::name(name),
         CommandType::Unknown(_) => Ok(()),
         _ => unimplemented!(),
@@ -847,13 +847,13 @@ mod tests {
             application_id: Some(Id::new(1)),
             contexts: None,
             default_member_permissions: None,
-            dm_permission: None,
             description: "a".repeat(100),
             description_localizations: Some(HashMap::from([(
                 "en-US".to_string(),
                 "a".repeat(100),
             )])),
             guild_id: Some(Id::new(2)),
+            handler: None,
             id: Some(Id::new(3)),
             integration_types: None,
             kind: CommandType::ChatInput,
@@ -919,13 +919,13 @@ mod tests {
         let mut command = Command {
             application_id: Some(Id::new(1)),
             default_member_permissions: None,
-            dm_permission: None,
             description: "a".repeat(10),
             description_localizations: Some(HashMap::from([(
                 "en-US".to_string(),
                 "a".repeat(100),
             )])),
             guild_id: Some(Id::new(2)),
+            handler: None,
             id: Some(Id::new(3)),
             kind: CommandType::ChatInput,
             name: "b".repeat(10),

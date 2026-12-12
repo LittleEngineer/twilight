@@ -1,13 +1,15 @@
 //! Validates components V2.
 
 use super::{
-    ComponentValidationError, ComponentValidationErrorType, action_row, button,
-    component_custom_id, select_menu, text_input,
+    ComponentValidationError, ComponentValidationErrorType, MENU_ACTION_ITEM_COUNT,
+    MENU_ACTION_ITEM_DESCRIPTION_LENGTH, OVERFLOW_MENU_GROUP_COUNT, action_row, button,
+    component_button_label, component_custom_id, select_menu, text_input,
 };
 use twilight_model::channel::message::Component;
 use twilight_model::channel::message::component::{
-    Checkbox, CheckboxGroup, ComponentType, Container, FileUpload, Label, MediaGallery,
-    MediaGalleryItem, Section, TextDisplay, Thumbnail,
+    Checkbox, CheckboxGroup, Collapsible, CollapsibleItem, CollapsibleItemComponent, ColorPicker,
+    ComponentType, Container, FileUpload, Label, MediaGallery, MediaGalleryItem, MenuActionItem,
+    MenuActionItemStyle, OverflowMenu, RadioGroup, Section, TextDisplay, Thumbnail,
 };
 
 /// Maximum number of [`CheckboxGroupOption`]s in a [`CheckboxGroup`].
@@ -44,6 +46,22 @@ pub const CHECKBOXGROUP_MAXIMUM_VALUES_REQUIREMENT: usize = 1;
 ///
 /// [1]: https://docs.discord.com/developers/components/reference#checkbox-group
 pub const CHECKBOXGROUP_MINIMUM_VALUES_LIMIT: usize = 10;
+
+/// Maximum number of [`RadioGroupOption`]s in a [`RadioGroup`].
+///
+/// This is defined in Discord's documentation, per
+/// [Discord Docs/Radio Group][1].
+///
+/// [1]: https://docs.discord.com/developers/components/reference#radio-group
+pub const RADIOGROUP_OPTION_COUNT: usize = 10;
+
+/// Minimum number of [`RadioGroupOption`]s in a [`RadioGroup`].
+///
+/// This is defined in Discord's documentation, per
+/// [Discord Docs/Radio Group][1].
+///
+/// [1]: https://docs.discord.com/developers/components/reference#radio-group
+pub const RADIOGROUP_OPTION_MIN: usize = 2;
 
 /// Maximum length of text display content.
 pub const TEXT_DISPLAY_CONTENT_LENGTH_MAX: usize = 2000;
@@ -90,6 +108,24 @@ pub const FILE_UPLOAD_MINIMUM_VALUES_LIMIT: u8 = 10;
 /// [1]: https://discord.com/developers/docs/reference#file-type-filtering
 pub const FILE_UPLOAD_FILE_TYPES_LIMIT: usize = 10;
 
+/// Minimum number of items in a collapsible component.
+pub const COLLAPSIBLE_ITEMS_MIN: usize = 1;
+
+/// Maximum number of items in a collapsible component.
+pub const COLLAPSIBLE_ITEMS_MAX: usize = 5;
+
+/// Maximum length of a collapsible item's label.
+pub const COLLAPSIBLE_ITEM_LABEL_LENGTH_MAX: usize = 45;
+
+/// Maximum length of a collapsible item's description.
+pub const COLLAPSIBLE_ITEM_DESCRIPTION_LENGTH_MAX: usize = 100;
+
+/// Minimum number of components in a collapsible item.
+pub const COLLAPSIBLE_ITEM_COMPONENTS_MIN: usize = 1;
+
+/// Maximum number of components in a collapsible item.
+pub const COLLAPSIBLE_ITEM_COMPONENTS_MAX: usize = 40;
+
 /// Ensure that a top-level request component is correct in V2.
 ///
 /// Intended to ensure that a fully formed top-level component for requests
@@ -126,10 +162,14 @@ pub fn component_v2(component: &Component) -> Result<(), ComponentValidationErro
         Component::Section(s) => section(s)?,
         Component::SelectMenu(sm) => select_menu(sm, true)?,
         Component::TextDisplay(td) => text_display(td)?,
+        Component::OverflowMenu(om) => overflow_menu(om)?,
         Component::TextInput(_)
         | Component::FileUpload(_)
         | Component::Checkbox(_)
-        | Component::CheckboxGroup(_) => {
+        | Component::CheckboxGroup(_)
+        | Component::ColorPicker(_)
+        | Component::RadioGroup(_)
+        | Component::MenuActionItem(_) => {
             return Err(ComponentValidationError {
                 kind: ComponentValidationErrorType::InvalidRootComponent {
                     kind: ComponentType::TextInput,
@@ -137,6 +177,7 @@ pub fn component_v2(component: &Component) -> Result<(), ComponentValidationErro
             });
         }
         Component::Thumbnail(t) => thumbnail(t)?,
+        Component::Collapsible(c) => collapsible(c)?,
         Component::Separator(_) | Component::File(_) | Component::Unknown(_) => (),
     }
 
@@ -180,7 +221,9 @@ pub fn label(label: &Label) -> Result<(), ComponentValidationError> {
         Component::TextInput(text_input) => self::text_input(text_input, false),
         Component::FileUpload(file_upload) => self::file_upload(file_upload),
         Component::CheckboxGroup(cg) => self::checkbox_group(cg),
+        Component::RadioGroup(rg) => self::radio_group(rg),
         Component::Checkbox(c) => self::checkbox(c),
+        Component::ColorPicker(c) => self::color_picker(c),
         Component::Unknown(unknown) => Err(ComponentValidationError {
             kind: ComponentValidationErrorType::InvalidChildComponent {
                 kind: ComponentType::Unknown(*unknown),
@@ -194,7 +237,10 @@ pub fn label(label: &Label) -> Result<(), ComponentValidationError> {
         | Component::File(_)
         | Component::Section(_)
         | Component::Container(_)
-        | Component::Thumbnail(_) => Err(ComponentValidationError {
+        | Component::Thumbnail(_)
+        | Component::OverflowMenu(_)
+        | Component::Collapsible(_)
+        | Component::MenuActionItem(_) => Err(ComponentValidationError {
             kind: ComponentValidationErrorType::DisallowedChildren,
         }),
     }
@@ -283,6 +329,7 @@ pub fn section(section: &Section) -> Result<(), ComponentValidationError> {
     match section.accessory.as_ref() {
         Component::Button(b) => button(b)?,
         Component::Thumbnail(t) => thumbnail(t)?,
+        Component::OverflowMenu(om) => overflow_menu(om)?,
         _ => {
             return Err(ComponentValidationError {
                 kind: ComponentValidationErrorType::DisallowedChildren,
@@ -316,6 +363,7 @@ pub fn container(container: &Container) -> Result<(), ComponentValidationError> 
             Component::TextDisplay(td) => text_display(td)?,
             Component::Section(s) => section(s)?,
             Component::MediaGallery(mg) => media_gallery(mg)?,
+            Component::Collapsible(c) => collapsible(c)?,
             Component::Separator(_) | Component::File(_) => (),
             _ => {
                 return Err(ComponentValidationError {
@@ -389,6 +437,204 @@ pub fn file_upload(file_upload: &FileUpload) -> Result<(), ComponentValidationEr
     Ok(())
 }
 
+/// Validates a menu action item.
+///
+/// # Errors
+///
+/// Returns an error of type [`MenuActionItemConflict`] if both a custom ID and
+/// URL are set.
+///
+/// Returns an error of type [`MenuActionItemStyle`] if the menu action item does
+/// not have the required field based on its style. A menu action item with a
+/// style of [`MenuActionItemStyle::Link`] must have a URL set, while menu action
+/// items of other styles must have a custom ID set.
+///
+/// Returns an error of type [`ComponentCustomIdLength`] if the provided custom ID
+/// is too long.
+///
+/// Returns an error of type [`MenuActionItemLabelLength`] if the provided label
+/// is too long.
+///
+/// Returns an error of type [`MenuActionItemDescriptionLength`] if the provided
+/// description is too long.
+///
+/// [`MenuActionItemConflict`]: ComponentValidationErrorType::MenuActionItemConflict
+/// [`MenuActionItemStyle`]: ComponentValidationErrorType::MenuActionItemStyle
+/// [`ComponentCustomIdLength`]: ComponentValidationErrorType::ComponentCustomIdLength
+/// [`MenuActionItemLabelLength`]: ComponentValidationErrorType::MenuActionItemLabelLength
+/// [`MenuActionItemDescriptionLength`]: ComponentValidationErrorType::MenuActionItemDescriptionLength
+pub fn menu_action_item(menu_action_item: &MenuActionItem) -> Result<(), ComponentValidationError> {
+    let has_custom_id = menu_action_item.custom_id.is_some();
+    let has_url = menu_action_item.url.is_some();
+
+    // First check if a custom ID and URL are both set, as they are mutually exclusive
+    if has_custom_id && has_url {
+        return Err(ComponentValidationError {
+            kind: ComponentValidationErrorType::MenuActionItemConflict,
+        });
+    }
+
+    // Then, we check if the menu action item is a link and a URL is not set.
+    //
+    // Lastly, we check if the menu action item is not a link and a custom ID is
+    // not set.
+    let is_link = menu_action_item.style == MenuActionItemStyle::Link;
+
+    if (is_link && !has_url) || (!is_link && !has_custom_id) {
+        return Err(ComponentValidationError {
+            kind: ComponentValidationErrorType::MenuActionItemStyle {
+                style: menu_action_item.style,
+            },
+        });
+    }
+
+    if let Some(custom_id) = menu_action_item.custom_id.as_ref() {
+        component_custom_id(custom_id)?;
+    }
+
+    component_button_label(&menu_action_item.label)?;
+
+    if let Some(description) = menu_action_item.description.as_ref()
+        && description.chars().count() > MENU_ACTION_ITEM_DESCRIPTION_LENGTH
+    {
+        return Err(ComponentValidationError {
+            kind: ComponentValidationErrorType::MenuActionItemDescriptionLength {
+                chars: description.chars().count(),
+            },
+        });
+    }
+
+    Ok(())
+}
+
+/// Validates an overflow menu.
+///
+/// # Errors
+///
+/// Returns an error of type [`OverflowMenuGroupCount`] if the number of groups
+/// is greater than [`OVERFLOW_MENU_GROUP_COUNT`].
+///
+/// Returns an error of type [`MenuActionItemGroupCount`] if a group has more
+/// items than [`MENU_ACTION_ITEM_COUNT`].
+///
+/// Returns errors for each menu action item based on the validation in
+/// [`menu_action_item`].
+///
+/// [`OverflowMenuGroupCount`]: ComponentValidationErrorType::OverflowMenuGroupCount
+/// [`MenuActionItemGroupCount`]: ComponentValidationErrorType::MenuActionItemGroupCount
+pub fn overflow_menu(overflow_menu: &OverflowMenu) -> Result<(), ComponentValidationError> {
+    if overflow_menu.groups.len() > OVERFLOW_MENU_GROUP_COUNT {
+        return Err(ComponentValidationError {
+            kind: ComponentValidationErrorType::OverflowMenuGroupCount {
+                count: overflow_menu.groups.len(),
+            },
+        });
+    }
+
+    for group in &overflow_menu.groups {
+        if group.components.len() > MENU_ACTION_ITEM_COUNT {
+            return Err(ComponentValidationError {
+                kind: ComponentValidationErrorType::MenuActionItemGroupCount {
+                    count: group.components.len(),
+                },
+            });
+        }
+
+        for item in &group.components {
+            menu_action_item(item)?;
+        }
+    }
+
+    Ok(())
+}
+
+/// Validates a collapsible component.
+///
+/// # Errors
+///
+/// Returns an error of type [`CollapsibleItemsCount`] if the number of items
+/// is outside the range of [`COLLAPSIBLE_ITEMS_MIN`] to [`COLLAPSIBLE_ITEMS_MAX`].
+///
+/// For validation of individual items see [`collapsible_item`].
+///
+/// [`CollapsibleItemsCount`]: ComponentValidationErrorType::CollapsibleItemsCount
+pub fn collapsible(collapsible: &Collapsible) -> Result<(), ComponentValidationError> {
+    let item_count = collapsible.items.len();
+    if !(COLLAPSIBLE_ITEMS_MIN..=COLLAPSIBLE_ITEMS_MAX).contains(&item_count) {
+        return Err(ComponentValidationError {
+            kind: ComponentValidationErrorType::CollapsibleItemsCount { count: item_count },
+        });
+    }
+
+    for item in &collapsible.items {
+        collapsible_item(item)?;
+    }
+
+    Ok(())
+}
+
+/// Validates a single collapsible item.
+///
+/// # Errors
+///
+/// Returns an error of type [`CollapsibleItemLabelLength`] if the label is
+/// longer than [`COLLAPSIBLE_ITEM_LABEL_LENGTH_MAX`].
+///
+/// Returns an error of type [`CollapsibleItemDescriptionLength`] if the
+/// description is longer than [`COLLAPSIBLE_ITEM_DESCRIPTION_LENGTH_MAX`].
+///
+/// Returns an error of type [`CollapsibleItemComponentsCount`] if the number
+/// of components is outside the range of [`COLLAPSIBLE_ITEM_COMPONENTS_MIN`] to
+/// [`COLLAPSIBLE_ITEM_COMPONENTS_MAX`].
+///
+/// Returns an error of type [`DisallowedChildren`] if the item contains
+/// component types that are not allowed in collapsible items.
+///
+/// [`CollapsibleItemLabelLength`]: ComponentValidationErrorType::CollapsibleItemLabelLength
+/// [`CollapsibleItemDescriptionLength`]: ComponentValidationErrorType::CollapsibleItemDescriptionLength
+/// [`CollapsibleItemComponentsCount`]: ComponentValidationErrorType::CollapsibleItemComponentsCount
+/// [`DisallowedChildren`]: ComponentValidationErrorType::DisallowedChildren
+pub fn collapsible_item(item: &CollapsibleItem) -> Result<(), ComponentValidationError> {
+    let label_len = item.label.chars().count();
+    if label_len > COLLAPSIBLE_ITEM_LABEL_LENGTH_MAX {
+        return Err(ComponentValidationError {
+            kind: ComponentValidationErrorType::CollapsibleItemLabelLength { len: label_len },
+        });
+    }
+
+    if let Some(description) = &item.description {
+        let desc_len = description.chars().count();
+        if desc_len > COLLAPSIBLE_ITEM_DESCRIPTION_LENGTH_MAX {
+            return Err(ComponentValidationError {
+                kind: ComponentValidationErrorType::CollapsibleItemDescriptionLength {
+                    len: desc_len,
+                },
+            });
+        }
+    }
+
+    let item_count = item.components.len();
+    if !(COLLAPSIBLE_ITEM_COMPONENTS_MIN..=COLLAPSIBLE_ITEM_COMPONENTS_MAX).contains(&item_count) {
+        return Err(ComponentValidationError {
+            kind: ComponentValidationErrorType::CollapsibleItemComponentsCount {
+                count: item_count,
+            },
+        });
+    }
+
+    for component in &item.components {
+        match component {
+            CollapsibleItemComponent::ActionRow(ar) => action_row(ar, true)?,
+            CollapsibleItemComponent::TextDisplay(td) => text_display(td)?,
+            CollapsibleItemComponent::Section(s) => section(s)?,
+            CollapsibleItemComponent::MediaGallery(mg) => media_gallery(mg)?,
+            CollapsibleItemComponent::Separator(_) | CollapsibleItemComponent::File(_) => {}
+        }
+    }
+
+    Ok(())
+}
+
 /// Validates a checkbox group item
 ///
 /// # Errors
@@ -436,6 +682,47 @@ pub fn checkbox_group(checkbox_group: &CheckboxGroup) -> Result<(), ComponentVal
     Ok(())
 }
 
+/// Validates a radio group component.
+///
+/// # Errors
+///
+/// Returns an error of type [`ComponentCustomIdLength`] if the provided custom
+/// ID is too long.
+///
+/// Returns an error of type [`RadioGroupOptionsMissing`] if no options are
+/// provided.
+///
+/// Returns an error of type [`RadioGroupOptionCount`] if the number of options
+/// is outside the range of [`RADIOGROUP_OPTION_MIN`] to [`RADIOGROUP_OPTION_COUNT`].
+///
+/// [`ComponentCustomIdLength`]: ComponentValidationErrorType::ComponentCustomIdLength
+/// [`RadioGroupOptionsMissing`]: ComponentValidationErrorType::RadioGroupOptionsMissing
+/// [`RadioGroupOptionCount`]: ComponentValidationErrorType::RadioGroupOptionCount
+pub fn radio_group(radio_group: &RadioGroup) -> Result<(), ComponentValidationError> {
+    // custom_id length must be valid
+    component_custom_id(&radio_group.custom_id)?;
+
+    let option_count = radio_group.options.len();
+
+    // must have at least two options
+    if option_count < RADIOGROUP_OPTION_MIN {
+        return Err(ComponentValidationError {
+            kind: ComponentValidationErrorType::RadioGroupOptionsMissing,
+        });
+    }
+
+    // must not exceed max options
+    if option_count > RADIOGROUP_OPTION_COUNT {
+        return Err(ComponentValidationError {
+            kind: ComponentValidationErrorType::RadioGroupOptionCount {
+                count: option_count,
+            },
+        });
+    }
+
+    Ok(())
+}
+
 /// Validates a checkbox component.
 ///
 /// # Errors
@@ -447,6 +734,20 @@ pub fn checkbox_group(checkbox_group: &CheckboxGroup) -> Result<(), ComponentVal
 pub fn checkbox(checkbox: &Checkbox) -> Result<(), ComponentValidationError> {
     // custom_id length must be valid
     component_custom_id(&checkbox.custom_id)?;
+    Ok(())
+}
+
+/// Validates a color picker component.
+///
+/// # Errors
+///
+/// Returns an error of type [`ComponentCustomIdLength`] if the provided custom
+/// ID is too long.
+///
+/// [`ComponentCustomIdLength`]: ComponentValidationErrorType::ComponentCustomIdLength
+pub fn color_picker(color_picker: &ColorPicker) -> Result<(), ComponentValidationError> {
+    // custom_id length must be valid
+    component_custom_id(&color_picker.custom_id)?;
     Ok(())
 }
 
@@ -645,7 +946,9 @@ mod tests {
     use std::iter;
     use twilight_model::channel::message::Component;
     use twilight_model::channel::message::component::{
-        Button, ButtonStyle, Label, SelectMenu, SelectMenuType, TextInput, TextInputStyle,
+        ActionRow, Button, ButtonStyle, FileDisplay, Label, MenuActionItem, MenuActionItemStyle,
+        OverflowMenu, OverflowMenuGroup, RadioGroupOption, SelectMenu, SelectMenuType, Separator,
+        TextInput, TextInputStyle, UnfurledMediaItem,
     };
 
     fn wrap_in_label(component: Component) -> Component {
@@ -769,6 +1072,79 @@ mod tests {
     }
 
     #[test]
+    fn component_radio_group() {
+        let valid = RadioGroup {
+            id: Some(42),
+            custom_id: "custom_id".to_owned(),
+            options: vec![
+                RadioGroupOption {
+                    default: Some(true),
+                    description: Some("Option 1".to_owned()),
+                    label: "Option 1".to_owned(),
+                    value: "option1".to_owned(),
+                },
+                RadioGroupOption {
+                    default: Some(false),
+                    description: Some("Option 2".to_owned()),
+                    label: "Option 2".to_owned(),
+                    value: "option2".to_owned(),
+                },
+            ],
+            required: Some(true),
+        };
+
+        assert!(radio_group(&valid).is_ok());
+        assert!(component_v2(&wrap_in_label(Component::RadioGroup(valid.clone()))).is_ok());
+
+        let invalid_custom_id = RadioGroup {
+            custom_id: iter::repeat_n('a', 101).collect(),
+            ..valid.clone()
+        };
+
+        assert!(radio_group(&invalid_custom_id).is_err());
+        assert!(component_v2(&wrap_in_label(Component::RadioGroup(invalid_custom_id))).is_err());
+
+        let invalid_options_missing = RadioGroup {
+            options: vec![],
+            ..valid.clone()
+        };
+
+        assert!(radio_group(&invalid_options_missing).is_err());
+        assert!(
+            component_v2(&wrap_in_label(Component::RadioGroup(
+                invalid_options_missing
+            )))
+            .is_err()
+        );
+
+        let invalid_options_too_few = RadioGroup {
+            options: vec![valid.options[0].clone()],
+            ..valid.clone()
+        };
+
+        assert!(radio_group(&invalid_options_too_few).is_err());
+        assert!(
+            component_v2(&wrap_in_label(Component::RadioGroup(
+                invalid_options_too_few
+            )))
+            .is_err()
+        );
+
+        let invalid_options_too_many = RadioGroup {
+            options: iter::repeat_n(valid.options[0].clone(), 11).collect(),
+            ..valid
+        };
+
+        assert!(radio_group(&invalid_options_too_many).is_err());
+        assert!(
+            component_v2(&wrap_in_label(Component::RadioGroup(
+                invalid_options_too_many
+            )))
+            .is_err()
+        );
+    }
+
+    #[test]
     fn component_file_upload() {
         let valid = FileUpload {
             id: Some(42),
@@ -818,5 +1194,536 @@ mod tests {
 
         assert!(file_upload(&invalid_file_types).is_err());
         assert!(component_v2(&wrap_in_label(Component::FileUpload(invalid_file_types))).is_err());
+    }
+
+    #[test]
+    fn component_menu_action_item() {
+        let valid = MenuActionItem {
+            id: None,
+            custom_id: Some("custom_id".to_owned()),
+            label: "Label".to_owned(),
+            style: MenuActionItemStyle::Default,
+            description: None,
+            url: None,
+            emoji: None,
+            disabled: false,
+        };
+
+        assert!(menu_action_item(&valid).is_ok());
+
+        // Link style requires url
+        let link_valid = MenuActionItem {
+            id: None,
+            custom_id: None,
+            label: "Label".to_owned(),
+            style: MenuActionItemStyle::Link,
+            description: None,
+            url: Some("https://example.com".to_owned()),
+            emoji: None,
+            disabled: false,
+        };
+        assert!(menu_action_item(&link_valid).is_ok());
+
+        // Both custom_id and url set
+        let conflict = MenuActionItem {
+            custom_id: Some("custom_id".to_owned()),
+            url: Some("https://example.com".to_owned()),
+            ..valid.clone()
+        };
+        assert!(menu_action_item(&conflict).is_err());
+
+        // Link style without url
+        let link_no_url = MenuActionItem {
+            custom_id: Some("custom_id".to_owned()),
+            style: MenuActionItemStyle::Link,
+            url: None,
+            ..valid.clone()
+        };
+        assert!(menu_action_item(&link_no_url).is_err());
+
+        // Default style without custom_id
+        let default_no_custom_id = MenuActionItem {
+            custom_id: None,
+            ..valid.clone()
+        };
+        assert!(menu_action_item(&default_no_custom_id).is_err());
+
+        // Label too long
+        let invalid_label = MenuActionItem {
+            label: "a".repeat(81),
+            ..valid.clone()
+        };
+        assert!(menu_action_item(&invalid_label).is_err());
+
+        // Custom ID too long
+        let invalid_custom_id = MenuActionItem {
+            custom_id: Some(iter::repeat_n('a', 101).collect()),
+            ..valid.clone()
+        };
+        assert!(menu_action_item(&invalid_custom_id).is_err());
+
+        // Description too long
+        let invalid_description = MenuActionItem {
+            description: Some("a".repeat(101)),
+            ..valid
+        };
+        assert!(menu_action_item(&invalid_description).is_err());
+    }
+
+    #[test]
+    fn component_overflow_menu() {
+        let valid_item = MenuActionItem {
+            id: None,
+            custom_id: Some("custom_id".to_owned()),
+            label: "Label".to_owned(),
+            style: MenuActionItemStyle::Default,
+            description: None,
+            url: None,
+            emoji: None,
+            disabled: false,
+        };
+
+        let valid_group = OverflowMenuGroup {
+            label: None,
+            components: vec![valid_item.clone()],
+        };
+
+        let valid = OverflowMenu {
+            id: None,
+            groups: vec![valid_group.clone()],
+        };
+
+        assert!(overflow_menu(&valid).is_ok());
+        assert!(component_v2(&Component::OverflowMenu(valid.clone())).is_ok());
+
+        // Too many groups
+        let too_many_groups = OverflowMenu {
+            groups: iter::repeat_n(valid_group.clone(), OVERFLOW_MENU_GROUP_COUNT + 1).collect(),
+            ..valid.clone()
+        };
+        assert!(overflow_menu(&too_many_groups).is_err());
+
+        // Too many items in a group
+        let too_many_items = OverflowMenu {
+            groups: vec![OverflowMenuGroup {
+                components: iter::repeat_n(valid_item.clone(), 11).collect(),
+                ..valid_group.clone()
+            }],
+            ..valid.clone()
+        };
+        assert!(overflow_menu(&too_many_items).is_err());
+
+        // Invalid item in group (link style without url)
+        let invalid_item = MenuActionItem {
+            custom_id: Some("custom_id".to_owned()),
+            style: MenuActionItemStyle::Link,
+            url: None,
+            ..valid_item.clone()
+        };
+        let invalid_group = OverflowMenuGroup {
+            components: vec![invalid_item],
+            ..valid_group
+        };
+        let invalid_overflow = OverflowMenu {
+            groups: vec![invalid_group],
+            ..valid
+        };
+        assert!(overflow_menu(&invalid_overflow).is_err());
+    }
+
+    #[test]
+    fn collapsible_valid() {
+        let text_display = TextDisplay {
+            id: None,
+            content: "Content".to_owned(),
+        };
+
+        let item = CollapsibleItem {
+            label: "Valid label".to_owned(),
+            description: Some("Valid description".to_owned()),
+            components: vec![CollapsibleItemComponent::TextDisplay(text_display)],
+            expanded: Some(true),
+        };
+
+        let component = Collapsible {
+            id: Some(1),
+            items: vec![item],
+        };
+
+        assert!(collapsible(&component).is_ok());
+        assert!(component_v2(&Component::Collapsible(component)).is_ok());
+    }
+
+    #[test]
+    fn collapsible_no_items() {
+        let component = Collapsible {
+            id: None,
+            items: vec![],
+        };
+
+        let err = collapsible(&component).unwrap_err();
+        match err.kind {
+            ComponentValidationErrorType::CollapsibleItemsCount { count } => {
+                assert_eq!(count, 0);
+            }
+            _ => panic!("expected CollapsibleItemsCount, got {:?}", err.kind),
+        }
+        assert!(component_v2(&Component::Collapsible(component)).is_err());
+    }
+
+    #[test]
+    fn collapsible_too_many_items() {
+        let text_display = TextDisplay {
+            id: None,
+            content: "Content".to_owned(),
+        };
+
+        let item = CollapsibleItem {
+            label: "Label".to_owned(),
+            description: None,
+            components: vec![CollapsibleItemComponent::TextDisplay(text_display)],
+            expanded: None,
+        };
+
+        let component = Collapsible {
+            id: None,
+            items: vec![item; COLLAPSIBLE_ITEMS_MAX + 1],
+        };
+
+        let err = collapsible(&component).unwrap_err();
+        match err.kind {
+            ComponentValidationErrorType::CollapsibleItemsCount { count } => {
+                assert_eq!(count, COLLAPSIBLE_ITEMS_MAX + 1);
+            }
+            _ => panic!("expected CollapsibleItemsCount, got {:?}", err.kind),
+        }
+        assert!(component_v2(&Component::Collapsible(component)).is_err());
+    }
+
+    #[test]
+    fn collapsible_max_items_valid() {
+        let text_display = TextDisplay {
+            id: None,
+            content: "Content".to_owned(),
+        };
+
+        let item = CollapsibleItem {
+            label: "Label".to_owned(),
+            description: None,
+            components: vec![CollapsibleItemComponent::TextDisplay(text_display)],
+            expanded: None,
+        };
+
+        let component = Collapsible {
+            id: None,
+            items: vec![item; COLLAPSIBLE_ITEMS_MAX],
+        };
+
+        assert!(collapsible(&component).is_ok());
+        assert!(component_v2(&Component::Collapsible(component)).is_ok());
+    }
+
+    #[test]
+    fn collapsible_item_label_too_long() {
+        let text_display = TextDisplay {
+            id: None,
+            content: "Content".to_owned(),
+        };
+
+        let item = CollapsibleItem {
+            label: "a".repeat(COLLAPSIBLE_ITEM_LABEL_LENGTH_MAX + 1),
+            description: None,
+            components: vec![CollapsibleItemComponent::TextDisplay(text_display)],
+            expanded: None,
+        };
+
+        let err = collapsible_item(&item).unwrap_err();
+        match err.kind {
+            ComponentValidationErrorType::CollapsibleItemLabelLength { len } => {
+                assert_eq!(len, COLLAPSIBLE_ITEM_LABEL_LENGTH_MAX + 1);
+            }
+            _ => panic!("expected CollapsibleItemLabelLength, got {:?}", err.kind),
+        }
+    }
+
+    #[test]
+    fn collapsible_item_label_max_length_valid() {
+        let text_display = TextDisplay {
+            id: None,
+            content: "Content".to_owned(),
+        };
+
+        let item = CollapsibleItem {
+            label: "a".repeat(COLLAPSIBLE_ITEM_LABEL_LENGTH_MAX),
+            description: None,
+            components: vec![CollapsibleItemComponent::TextDisplay(text_display)],
+            expanded: None,
+        };
+
+        assert!(collapsible_item(&item).is_ok());
+    }
+
+    #[test]
+    fn collapsible_item_description_too_long() {
+        let text_display = TextDisplay {
+            id: None,
+            content: "Content".to_owned(),
+        };
+
+        let item = CollapsibleItem {
+            label: "Label".to_owned(),
+            description: Some("a".repeat(COLLAPSIBLE_ITEM_DESCRIPTION_LENGTH_MAX + 1)),
+            components: vec![CollapsibleItemComponent::TextDisplay(text_display)],
+            expanded: None,
+        };
+
+        let err = collapsible_item(&item).unwrap_err();
+        match err.kind {
+            ComponentValidationErrorType::CollapsibleItemDescriptionLength { len } => {
+                assert_eq!(len, COLLAPSIBLE_ITEM_DESCRIPTION_LENGTH_MAX + 1);
+            }
+            _ => panic!(
+                "expected CollapsibleItemDescriptionLength, got {:?}",
+                err.kind
+            ),
+        }
+    }
+
+    #[test]
+    fn collapsible_item_description_max_length_valid() {
+        let text_display = TextDisplay {
+            id: None,
+            content: "Content".to_owned(),
+        };
+
+        let item = CollapsibleItem {
+            label: "Label".to_owned(),
+            description: Some("a".repeat(COLLAPSIBLE_ITEM_DESCRIPTION_LENGTH_MAX)),
+            components: vec![CollapsibleItemComponent::TextDisplay(text_display)],
+            expanded: None,
+        };
+
+        assert!(collapsible_item(&item).is_ok());
+    }
+
+    #[test]
+    fn collapsible_item_with_valid_components() {
+        let text_display = TextDisplay {
+            id: None,
+            content: "Hello world".to_owned(),
+        };
+
+        let item = CollapsibleItem {
+            label: "Label".to_owned(),
+            description: None,
+            components: vec![CollapsibleItemComponent::TextDisplay(text_display)],
+            expanded: None,
+        };
+
+        assert!(collapsible_item(&item).is_ok());
+    }
+
+    #[test]
+    fn collapsible_item_with_action_row() {
+        let button = Button {
+            custom_id: Some("button_id".to_owned()),
+            disabled: false,
+            emoji: None,
+            label: Some("Click".to_owned()),
+            style: ButtonStyle::Primary,
+            url: None,
+            sku_id: None,
+            id: None,
+        };
+
+        let action_row = ActionRow {
+            id: None,
+            components: vec![Component::Button(button)],
+        };
+
+        let item = CollapsibleItem {
+            label: "Label".to_owned(),
+            description: None,
+            components: vec![CollapsibleItemComponent::ActionRow(action_row)],
+            expanded: None,
+        };
+
+        assert!(collapsible_item(&item).is_ok());
+    }
+
+    #[test]
+    fn collapsible_item_with_separator_and_file() {
+        let separator = Separator {
+            id: None,
+            divider: None,
+            spacing: None,
+        };
+
+        let file = FileDisplay {
+            id: None,
+            file: UnfurledMediaItem {
+                content_scan_metadata: None,
+                content_type: None,
+                height: None,
+                proxy_url: None,
+                url: "attachment://test.txt".to_owned(),
+                width: None,
+            },
+            spoiler: None,
+        };
+
+        let item = CollapsibleItem {
+            label: "Label".to_owned(),
+            description: None,
+            components: vec![
+                CollapsibleItemComponent::Separator(separator),
+                CollapsibleItemComponent::File(file),
+            ],
+            expanded: None,
+        };
+
+        assert!(collapsible_item(&item).is_ok());
+    }
+
+    #[test]
+    fn collapsible_item_with_invalid_component_in_action_row() {
+        // Action row with too many buttons (6 > max 5)
+        let button = Button {
+            custom_id: Some("button_id".to_owned()),
+            disabled: false,
+            emoji: None,
+            label: Some("Click".to_owned()),
+            style: ButtonStyle::Primary,
+            url: None,
+            sku_id: None,
+            id: None,
+        };
+
+        let action_row = ActionRow {
+            id: None,
+            components: vec![Component::Button(button); 6],
+        };
+
+        let item = CollapsibleItem {
+            label: "Label".to_owned(),
+            description: None,
+            components: vec![CollapsibleItemComponent::ActionRow(action_row)],
+            expanded: None,
+        };
+
+        assert!(collapsible_item(&item).is_err());
+    }
+
+    #[test]
+    fn collapsible_item_no_components() {
+        let item = CollapsibleItem {
+            label: "Label".to_owned(),
+            description: None,
+            components: vec![],
+            expanded: None,
+        };
+
+        let err = collapsible_item(&item).unwrap_err();
+        match err.kind {
+            ComponentValidationErrorType::CollapsibleItemComponentsCount { count } => {
+                assert_eq!(count, 0);
+            }
+            _ => panic!(
+                "expected CollapsibleItemComponentsCount, got {:?}",
+                err.kind
+            ),
+        }
+    }
+
+    #[test]
+    fn collapsible_item_too_many_components() {
+        let text_display = TextDisplay {
+            id: None,
+            content: "Content".to_owned(),
+        };
+
+        let item = CollapsibleItem {
+            label: "Label".to_owned(),
+            description: None,
+            components: vec![
+                CollapsibleItemComponent::TextDisplay(text_display);
+                COLLAPSIBLE_ITEM_COMPONENTS_MAX + 1
+            ],
+            expanded: None,
+        };
+
+        let err = collapsible_item(&item).unwrap_err();
+        match err.kind {
+            ComponentValidationErrorType::CollapsibleItemComponentsCount { count } => {
+                assert_eq!(count, COLLAPSIBLE_ITEM_COMPONENTS_MAX + 1);
+            }
+            _ => panic!(
+                "expected CollapsibleItemComponentsCount, got {:?}",
+                err.kind
+            ),
+        }
+    }
+
+    #[test]
+    fn collapsible_item_max_components_valid() {
+        let text_display = TextDisplay {
+            id: None,
+            content: "Content".to_owned(),
+        };
+
+        let item = CollapsibleItem {
+            label: "Label".to_owned(),
+            description: None,
+            components: vec![
+                CollapsibleItemComponent::TextDisplay(text_display);
+                COLLAPSIBLE_ITEM_COMPONENTS_MAX
+            ],
+            expanded: None,
+        };
+
+        assert!(collapsible_item(&item).is_ok());
+    }
+
+    #[test]
+    fn collapsible_item_min_components_valid() {
+        let text_display = TextDisplay {
+            id: None,
+            content: "Content".to_owned(),
+        };
+
+        let item = CollapsibleItem {
+            label: "Label".to_owned(),
+            description: None,
+            components: vec![CollapsibleItemComponent::TextDisplay(text_display)],
+            expanded: None,
+        };
+
+        assert!(collapsible_item(&item).is_ok());
+    }
+
+    #[test]
+    fn collapsible_with_item_no_components() {
+        let item = CollapsibleItem {
+            label: "Label".to_owned(),
+            description: None,
+            components: vec![],
+            expanded: None,
+        };
+
+        let component = Collapsible {
+            id: None,
+            items: vec![item],
+        };
+
+        let err = collapsible(&component).unwrap_err();
+        match err.kind {
+            ComponentValidationErrorType::CollapsibleItemComponentsCount { count } => {
+                assert_eq!(count, 0);
+            }
+            _ => panic!(
+                "expected CollapsibleItemComponentsCount, got {:?}",
+                err.kind
+            ),
+        }
     }
 }

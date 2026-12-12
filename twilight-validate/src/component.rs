@@ -7,19 +7,24 @@ use std::{
     fmt::{Debug, Display, Formatter, Result as FmtResult},
 };
 use twilight_model::channel::message::component::{
-    ActionRow, Button, ButtonStyle, Component, ComponentType, SelectMenu, SelectMenuOption,
-    SelectMenuType, TextInput,
+    ActionRow, Button, ButtonStyle, Component, ComponentType, MenuActionItemStyle, SelectMenu,
+    SelectMenuOption, SelectMenuType, TextInput,
 };
 
 pub use component_v2::{
     CHECKBOXGROUP_MAXIMUM_VALUES_LIMIT, CHECKBOXGROUP_MAXIMUM_VALUES_REQUIREMENT,
-    CHECKBOXGROUP_MINIMUM_VALUES_LIMIT, CHECKBOXGROUP_OPTION_COUNT, FILE_UPLOAD_FILE_TYPES_LIMIT,
+    CHECKBOXGROUP_MINIMUM_VALUES_LIMIT, CHECKBOXGROUP_OPTION_COUNT,
+    COLLAPSIBLE_ITEM_COMPONENTS_MAX, COLLAPSIBLE_ITEM_COMPONENTS_MIN,
+    COLLAPSIBLE_ITEM_DESCRIPTION_LENGTH_MAX, COLLAPSIBLE_ITEM_LABEL_LENGTH_MAX,
+    COLLAPSIBLE_ITEMS_MAX, COLLAPSIBLE_ITEMS_MIN, FILE_UPLOAD_FILE_TYPES_LIMIT,
     FILE_UPLOAD_MAXIMUM_VALUES_LIMIT, FILE_UPLOAD_MINIMUM_VALUES_LIMIT,
     LABEL_DESCRIPTION_LENGTH_MAX, LABEL_LABEL_LENGTH_MAX,
     MEDIA_GALLERY_ITEM_DESCRIPTION_LENGTH_MAX, MEDIA_GALLERY_ITEMS_MAX, MEDIA_GALLERY_ITEMS_MIN,
-    SECTION_COMPONENTS_MAX, SECTION_COMPONENTS_MIN, TEXT_DISPLAY_CONTENT_LENGTH_MAX,
-    THUMBNAIL_DESCRIPTION_LENGTH_MAX, component_v2, container, file_upload, label, media_gallery,
-    media_gallery_item, section, text_display, thumbnail,
+    RADIOGROUP_OPTION_COUNT, RADIOGROUP_OPTION_MIN, SECTION_COMPONENTS_MAX, SECTION_COMPONENTS_MIN,
+    TEXT_DISPLAY_CONTENT_LENGTH_MAX, THUMBNAIL_DESCRIPTION_LENGTH_MAX, collapsible,
+    collapsible_item, component_v2, container, file_upload, label, media_gallery,
+    media_gallery_item, menu_action_item, overflow_menu, radio_group, section, text_display,
+    thumbnail,
 };
 
 /// Maximum number of [`Component`]s allowed inside an [`ActionRow`].
@@ -134,6 +139,18 @@ pub const SELECT_OPTION_VALUE_LENGTH: usize = 100;
 /// [1]: https://discord.com/developers/docs/interactions/message-components#select-menu-object-select-menu-structure
 pub const SELECT_PLACEHOLDER_LENGTH: usize = 150;
 
+/// Maximum number of [`OverflowMenuGroup`]s in an [`OverflowMenu`].
+pub const OVERFLOW_MENU_GROUP_COUNT: usize = 8;
+
+/// Maximum number of [`MenuActionItem`]s in an [`OverflowMenuGroup`].
+pub const MENU_ACTION_ITEM_COUNT: usize = 8;
+
+/// Maximum length of a [`MenuActionItem::label`] in codepoints.
+pub const MENU_ACTION_ITEM_LABEL_LENGTH: usize = 80;
+
+/// Maximum length of a [`MenuActionItem::description`] in codepoints.
+pub const MENU_ACTION_ITEM_DESCRIPTION_LENGTH: usize = 100;
+
 /// Maximum length of [`TextInput::label`].
 ///
 /// This is based on [Discord Docs/Text Inputs].
@@ -206,9 +223,17 @@ impl ComponentValidationError {
 }
 
 impl Display for ComponentValidationError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
+        Display::fmt(&self.kind, f)
+    }
+}
+
+impl Error for ComponentValidationError {}
+
+impl Display for ComponentValidationErrorType {
     #[allow(clippy::too_many_lines)]
     fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
-        match &self.kind {
+        match self {
             ComponentValidationErrorType::ActionRowComponentCount { count } => {
                 f.write_str("an action row has ")?;
                 Display::fmt(&count, f)?;
@@ -261,6 +286,17 @@ impl Display for ComponentValidationError {
             ComponentValidationErrorType::CheckboxGroupRequiredWithNoMin => f.write_str(
                 "a checkbox group is marked required but has a min of 0 selected options",
             ),
+            ComponentValidationErrorType::RadioGroupOptionCount { count } => {
+                f.write_str("a radio group has ")?;
+                Display::fmt(&count, f)?;
+                f.write_str(" options, but must be between ")?;
+                Display::fmt(&RADIOGROUP_OPTION_MIN, f)?;
+                f.write_str(" and ")?;
+                Display::fmt(&RADIOGROUP_OPTION_COUNT, f)
+            }
+            ComponentValidationErrorType::RadioGroupOptionsMissing => {
+                f.write_str("a radio group is missing it's options field")
+            }
             ComponentValidationErrorType::ComponentCount { count } => {
                 Display::fmt(count, f)?;
                 f.write_str(" components were provided, but the max is ")?;
@@ -493,11 +529,85 @@ impl Display for ComponentValidationError {
 
                 Display::fmt(&FILE_UPLOAD_FILE_TYPES_LIMIT, f)
             }
+            ComponentValidationErrorType::MenuActionItemConflict => {
+                f.write_str("menu action item has both a custom id and url, which is never valid")
+            }
+            ComponentValidationErrorType::MenuActionItemStyle { style } => {
+                f.write_str("menu action item has a type of ")?;
+                Debug::fmt(style, f)?;
+                f.write_str(", which must have a ")?;
+
+                f.write_str(if *style == MenuActionItemStyle::Link {
+                    "url"
+                } else {
+                    "custom id"
+                })?;
+
+                f.write_str(" configured")
+            }
+            ComponentValidationErrorType::MenuActionItemDescriptionLength { chars } => {
+                f.write_str("a menu action item's description is ")?;
+                Display::fmt(&chars, f)?;
+                f.write_str(" characters long, but the max is ")?;
+
+                Display::fmt(&MENU_ACTION_ITEM_DESCRIPTION_LENGTH, f)
+            }
+            ComponentValidationErrorType::MenuActionItemLabelLength { chars } => {
+                f.write_str("a menu action item's label is ")?;
+                Display::fmt(&chars, f)?;
+                f.write_str(" characters long, but the max is ")?;
+
+                Display::fmt(&MENU_ACTION_ITEM_LABEL_LENGTH, f)
+            }
+            ComponentValidationErrorType::OverflowMenuGroupCount { count } => {
+                f.write_str("an overflow menu has ")?;
+                Display::fmt(&count, f)?;
+                f.write_str(" groups, but the max is ")?;
+
+                Display::fmt(&OVERFLOW_MENU_GROUP_COUNT, f)
+            }
+            ComponentValidationErrorType::MenuActionItemGroupCount { count } => {
+                f.write_str("a menu action item group has ")?;
+                Display::fmt(&count, f)?;
+                f.write_str(" items, but the max is ")?;
+
+                Display::fmt(&MENU_ACTION_ITEM_COUNT, f)
+            }
+            ComponentValidationErrorType::CollapsibleItemsCount { count } => {
+                f.write_str("a collapsible component has ")?;
+                Display::fmt(&count, f)?;
+                f.write_str(" items, but must be between ")?;
+                Display::fmt(&component_v2::COLLAPSIBLE_ITEMS_MIN, f)?;
+                f.write_str(" and ")?;
+
+                Display::fmt(&component_v2::COLLAPSIBLE_ITEMS_MAX, f)
+            }
+            ComponentValidationErrorType::CollapsibleItemLabelLength { len } => {
+                f.write_str("a collapsible item's label is ")?;
+                Display::fmt(&len, f)?;
+                f.write_str(" characters long, but the max is ")?;
+
+                Display::fmt(&COLLAPSIBLE_ITEM_LABEL_LENGTH_MAX, f)
+            }
+            ComponentValidationErrorType::CollapsibleItemDescriptionLength { len } => {
+                f.write_str("a collapsible item's description is ")?;
+                Display::fmt(&len, f)?;
+                f.write_str(" characters long, but the max is ")?;
+
+                Display::fmt(&COLLAPSIBLE_ITEM_DESCRIPTION_LENGTH_MAX, f)
+            }
+            ComponentValidationErrorType::CollapsibleItemComponentsCount { count } => {
+                f.write_str("a collapsible item has ")?;
+                Display::fmt(&count, f)?;
+                f.write_str(" components, but the min is ")?;
+                Display::fmt(&COLLAPSIBLE_ITEM_COMPONENTS_MIN, f)?;
+                f.write_str(" and the max is ")?;
+
+                Display::fmt(&COLLAPSIBLE_ITEM_COMPONENTS_MAX, f)
+            }
         }
     }
 }
-
-impl Error for ComponentValidationError {}
 
 /// Type of [`ComponentValidationError`] that occurred.
 #[derive(Debug)]
@@ -541,6 +651,15 @@ pub enum ComponentValidationErrorType {
     CheckboxGroupOptionsMissing,
     /// Checkbox group minimum is set to 0 but marked as required
     CheckboxGroupRequiredWithNoMin,
+    /// Number of radio group options provided is outside the range of
+    /// [the minimum][`RADIOGROUP_OPTION_MIN`] to
+    /// [the maximum][`RADIOGROUP_OPTION_COUNT`].
+    RadioGroupOptionCount {
+        /// Number of options that were provided.
+        count: usize,
+    },
+    /// Radio group is missing options
+    RadioGroupOptionsMissing,
     /// Number of components provided is larger than
     /// [the maximum][`COMPONENT_COUNT`].
     ComponentCount {
@@ -727,6 +846,60 @@ pub enum ComponentValidationErrorType {
         /// Provided number of file types.
         count: usize,
     },
+    /// Menu action item has both a custom ID and URL set.
+    MenuActionItemConflict,
+    /// Menu action item does not have the required field based on its style.
+    ///
+    /// A menu action item with a style of [`MenuActionItemStyle::Link`] must have a URL set,
+    /// while menu action items of other styles must have a custom ID set.
+    MenuActionItemStyle {
+        /// Style of the menu action item.
+        style: MenuActionItemStyle,
+    },
+    /// Description of a menu action item is larger than
+    /// [the maximum][`MENU_ACTION_ITEM_DESCRIPTION_LENGTH`].
+    MenuActionItemDescriptionLength {
+        /// Number of codepoints that were provided.
+        chars: usize,
+    },
+    /// Label of a menu action item is larger than
+    /// [the maximum][`MENU_ACTION_ITEM_LABEL_LENGTH`].
+    MenuActionItemLabelLength {
+        /// Number of codepoints that were provided.
+        chars: usize,
+    },
+    /// Number of groups in an overflow menu is larger than
+    /// [the maximum][`OVERFLOW_MENU_GROUP_COUNT`].
+    OverflowMenuGroupCount {
+        /// Number of groups that were provided.
+        count: usize,
+    },
+    /// Number of menu action items in a group is larger than
+    /// [the maximum][`MENU_ACTION_ITEM_COUNT`].
+    MenuActionItemGroupCount {
+        /// Number of menu action items that were provided.
+        count: usize,
+    },
+    /// The number of items in a collapsible component is outside the valid range.
+    CollapsibleItemsCount {
+        /// Number of items in the collapsible component.
+        count: usize,
+    },
+    /// The label of a collapsible item is too long.
+    CollapsibleItemLabelLength {
+        /// Length of the provided label.
+        len: usize,
+    },
+    /// The description of a collapsible item is too long.
+    CollapsibleItemDescriptionLength {
+        /// Length of the provided description.
+        len: usize,
+    },
+    /// The number of components in a collapsible item is outside the valid range.
+    CollapsibleItemComponentsCount {
+        /// Number of components in the collapsible item.
+        count: usize,
+    },
 }
 
 /// Ensure that a top-level request component is correct in V1.
@@ -829,6 +1002,7 @@ pub fn action_row(action_row: &ActionRow, is_v2: bool) -> Result<(), ComponentVa
             Component::Button(button) => self::button(button)?,
             Component::SelectMenu(select_menu) => self::select_menu(select_menu, true)?,
             Component::TextInput(text_input) => self::text_input(text_input, true)?,
+            Component::OverflowMenu(overflow_menu) => component_v2::overflow_menu(overflow_menu)?,
             Component::Unknown(unknown) => {
                 return Err(ComponentValidationError {
                     kind: ComponentValidationErrorType::InvalidChildComponent {
@@ -846,7 +1020,11 @@ pub fn action_row(action_row: &ActionRow, is_v2: bool) -> Result<(), ComponentVa
             | Component::Thumbnail(_)
             | Component::Checkbox(_)
             | Component::CheckboxGroup(_)
-            | Component::FileUpload(_) => {
+            | Component::ColorPicker(_)
+            | Component::FileUpload(_)
+            | Component::RadioGroup(_)
+            | Component::Collapsible(_)
+            | Component::MenuActionItem(_) => {
                 return Err(ComponentValidationError {
                     kind: if is_v2 {
                         ComponentValidationErrorType::DisallowedChildren
